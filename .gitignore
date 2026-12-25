@@ -21,6 +21,7 @@ PCBSense_Differentiators_Report.pdf
 docs/manual/*.aux
 docs/manual/*.fdb_latexmk
 docs/manual/*.fls
+docs/manual/*.listing
 docs/manual/*.log
 docs/manual/*.out
 docs/manual/*.toc
