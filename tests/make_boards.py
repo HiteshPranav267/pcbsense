@@ -1,0 +1,238 @@
+"""Writes the small test boards in tests/boards.
+
+Run `uv run python tests/make_boards.py` after changing it.
+
+Every board is 60 x 40 mm with its corner at (0, 0). Unless stated, one fast track runs
+along y = 20 from x = 10 to x = 50 on F.Cu. That makes the right answers easy to work out
+by hand. The expected results are in test_ground_gap.py.
+"""
+
+from __future__ import annotations
+
+import itertools
+import uuid
+from collections.abc import Sequence
+from pathlib import Path
+
+from shapely.geometry import Point, Polygon, box
+from shapely.ops import unary_union
+
+BOARDS = Path(__file__).parent / "boards"
+XY = tuple[float, float]
+PLANE = box(0.5, 0.5, 59.5, 39.5)
+
+
+class BoardWriter:
+    """Writes KiCad files. `named_nets` picks the KiCad 10 style; otherwise KiCad 9."""
+
+    def __init__(self, layers: Sequence[str] = ("F.Cu", "B.Cu"), named_nets: bool = True) -> None:
+        self.layers, self.named = layers, named_nets
+        self.nets: list[str] = []
+        self.items: list[str] = []
+
+    def _id(self) -> str:
+        # Fixed ids, so that running this script again gives the same files.
+        name = f"{len(self.items)}"
+        return f'(uuid "{uuid.uuid5(uuid.NAMESPACE_URL, "pcbsense-test-" + name)}")'
+
+    def _net(self, name: str, pad: bool = False) -> str:
+        if name not in self.nets:
+            self.nets.append(name)
+        if self.named:
+            return f'(net "{name}")'
+        number = self.nets.index(name) + 1
+        return f'(net {number} "{name}")' if pad else f"(net {number})"
+
+    def track(self, net: str, *points: XY, layer: str = "F.Cu", width: float = 0.25) -> None:
+        for (x1, y1), (x2, y2) in itertools.pairwise(points):
+            self.items.append(
+                f"(segment (start {x1} {y1}) (end {x2} {y2}) (width {width}) "
+                f'(layer "{layer}") {self._net(net)} {self._id()})'
+            )
+
+    def arc(self, net: str, start: XY, mid: XY, end: XY, layer: str = "F.Cu") -> None:
+        self.items.append(
+            f"(arc (start {start[0]} {start[1]}) (mid {mid[0]} {mid[1]}) "
+            f'(end {end[0]} {end[1]}) (width 0.25) (layer "{layer}") {self._net(net)} '
+            f"{self._id()})"
+        )
+
+    def via(self, net: str, at: XY) -> None:
+        self.items.append(
+            f'(via (at {at[0]} {at[1]}) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") '
+            f"{self._net(net)} {self._id()})"
+        )
+
+    def header(self, ref: str, at: XY, nets: Sequence[str], pitch: float = 2.54) -> None:
+        """A vertical row of through-hole pins."""
+        pads = "\n    ".join(
+            f'(pad "{i + 1}" thru_hole circle (at 0 {round(i * pitch, 4)}) (size 1.7 1.7) '
+            f'(drill 1) (layers "*.Cu" "*.Mask") {self._net(net, pad=True)})'
+            for i, net in enumerate(nets)
+        )
+        self.items.append(
+            f'(footprint "Test:Header" (layer "F.Cu") {self._id()} (at {at[0]} {at[1]})\n'
+            f'    (property "Reference" "{ref}" (at 0 -2 0) (layer "F.SilkS"))\n'
+            f'    (property "Value" "Header" (at 0 2 0) (layer "F.Fab"))\n    {pads}\n  )'
+        )
+
+    def zone(self, net: str, layer: str, copper: Polygon | None, outline: Polygon = PLANE) -> None:
+        """`copper` is the fill. None makes an unfilled zone."""
+        def pts(ring: Sequence[XY]) -> str:
+            return " ".join(f"(xy {round(x, 4)} {round(y, 4)})" for x, y in ring)
+
+        fill = ""
+        if copper is not None:
+            fill = f'(filled_polygon (layer "{layer}") (pts {pts(fracture(copper))}))'
+        self.items.append(
+            f'(zone {self._net(net)} (layer "{layer}") {self._id()} (hatch edge 0.5)\n'
+            "    (connect_pads (clearance 0.5)) (min_thickness 0.25)\n"
+            "    (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))\n"
+            f"    (polygon (pts {pts(outline.exterior.coords[:-1])}))\n    {fill}\n  )"
+        )
+
+    def save(self, name: str) -> None:
+        number = {"F.Cu": 0, "B.Cu": 2, "In1.Cu": 4, "In2.Cu": 6}
+        layers = " ".join(f'({number[layer]} "{layer}" signal)' for layer in self.layers)
+        version, saved_by = (20260206, "10.0") if self.named else (20241229, "9.0")
+        nets = "" if self.named else "\n  ".join(
+            ['(net 0 "")', *(f'(net {i} "{n}")' for i, n in enumerate(self.nets, 1))]
+        ) + "\n  "
+        text = (
+            f'(kicad_pcb (version {version}) (generator "pcbsense_tests") '
+            f'(generator_version "{saved_by}")\n'
+            '  (general (thickness 1.6))\n  (paper "A4")\n'
+            f'  (layers {layers} (5 "F.SilkS" user) (1 "F.Mask" user) (3 "B.Mask" user) '
+            '(25 "Edge.Cuts" user) (35 "F.Fab" user))\n'
+            f"  {nets}(gr_rect (start 0 0) (end 60 40) (stroke (width 0.1) (type solid)) "
+            '(fill no) (layer "Edge.Cuts") (uuid "11111111-1111-4111-8111-111111111111"))\n  '
+            + "\n  ".join(self.items) + "\n)\n"
+        )
+        (BOARDS / f"{name}.kicad_pcb").write_text(text, encoding="utf-8", newline="\n")
+
+
+def fracture(shape: Polygon) -> list[XY]:
+    """Trace a shape with holes as one ring, joined by zero-width slits, as KiCad does."""
+    outer = list(shape.exterior.coords)
+    ring = outer[:]
+    for hole in shape.interiors:
+        ring += [*hole.coords, outer[0]]
+    return ring[:-1] if ring[-1] == ring[0] else ring
+
+
+USB = "/USB_D+"
+MAIN = ((10.0, 20.0), (50.0, 20.0))
+SLOT = box(29.5, 10, 30.5, 28)  # 1 mm wide; ends 10 mm above and 8 mm below the track
+
+
+def simple(name: str, copper: Polygon | None, **options: bool) -> None:
+    board = BoardWriter(**options)
+    board.track(USB, *MAIN)
+    board.zone("GND", "B.Cu", copper)
+    board.save(name)
+
+
+def make_all() -> None:
+    BOARDS.mkdir(exist_ok=True)
+    simple("solid_plane", PLANE)
+    simple("slot_under_track", PLANE - SLOT)
+    simple("slot_under_track_kicad9", PLANE - SLOT, named_nets=False)
+    simple("slot_beside_track", PLANE - box(15, 22, 45, 24))
+    simple("unfilled_zone", None)
+
+    # A via of another net as close to the track as the 0.2 mm design rule allows.
+    board = BoardWriter()
+    board.track(USB, *MAIN)
+    board.via("/LED", (30, 20.73))
+    board.zone("GND", "B.Cu", PLANE - Point(30, 20.73).buffer(0.9))
+    board.save("via_clearance_only")
+
+    board = BoardWriter()
+    board.track(USB, *MAIN)
+    board.track("GND", (10, 25), (50, 25))
+    board.save("no_plane")
+
+    # Six header pins whose clearance holes overlap. The track passes between pins 3 and 4.
+    board = BoardWriter()
+    board.track(USB, *MAIN)
+    pins = [(30, 13.65 + 2.54 * i) for i in range(6)]
+    board.header("J1", pins[0], [f"/IO{i}" for i in range(6)])
+    board.zone("GND", "B.Cu", PLANE - unary_union([Point(p).buffer(0.85 + 0.5) for p in pins]))
+    board.save("header_row")
+
+    # Another track routed through the plane, 0.5 mm clearance on each side.
+    board = BoardWriter()
+    board.track(USB, *MAIN)
+    board.track("/LED", (30, 8), (30, 32), layer="B.Cu")
+    board.zone("GND", "B.Cu", PLANE - box(29.375, 7.375, 30.625, 32.625))
+    board.save("track_in_plane")
+
+    # Both halves of a pair cross one slot: one layout problem, so one finding.
+    board = BoardWriter()
+    board.track("/USB_D+", *MAIN)
+    board.track("/USB_D-", (10, 20.5), (50, 20.5))
+    board.zone("GND", "B.Cu", PLANE - SLOT)
+    board.save("pair_over_slot")
+
+    # Four layers. The nearest plane is solid +3V3.
+    board = BoardWriter(("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"))
+    board.track(USB, *MAIN)
+    board.zone("+3V3", "In1.Cu", PLANE)
+    board.zone("GND", "In2.Cu", PLANE)
+    board.save("power_plane")
+
+    # Ground on the left, +3V3 on the right, 1 mm between them.
+    board = BoardWriter()
+    board.track(USB, *MAIN)
+    left, right = box(0.5, 0.5, 29.5, 39.5), box(30.5, 0.5, 59.5, 39.5)
+    board.zone("GND", "B.Cu", left, outline=left)
+    board.zone("+3V3", "B.Cu", right, outline=right)
+    board.save("split_plane")
+
+    # A quarter circle, centre (20, 30), radius 10, over a hole that covers part of it.
+    board = BoardWriter()
+    board.arc(USB, (20, 20), (27.071068, 22.928932), (30, 30))
+    board.zone("GND", "B.Cu", PLANE - box(24, 10, 40, 25))
+    board.save("arc_over_hole")
+
+    # The slot again, with ground copper right beside the track on its own layer.
+    board = BoardWriter()
+    board.track(USB, *MAIN)
+    board.zone("GND", "B.Cu", PLANE - SLOT)
+    board.zone("GND", "F.Cu", PLANE - box(9.5, 19.6, 50.5, 20.4))
+    board.save("slot_with_ground_beside")
+
+    # A track drawn after the last zone fill: the fill still covers it.
+    board = BoardWriter()
+    board.track(USB, *MAIN)
+    board.track("/LED", (30, 8), (30, 32), layer="B.Cu")
+    board.zone("GND", "B.Cu", PLANE)
+    board.save("stale_fill")
+
+    make_demo()
+
+
+def make_demo() -> None:
+    """The example in the README: two mistakes and one clean clock."""
+    board = BoardWriter()
+    path = [(5, 12), (22, 12), (26, 16), (52, 16)]
+    board.track("/USB_D+", *path)
+    board.track("/USB_D-", *[(x - 0.2, y + 0.5) for x, y in path])
+    board.track("/SPI_CLK", (7, 31), (34, 31), (37, 28), (54, 28))
+    board.track("/MCO_CLK", (8, 5), (52, 5))
+    slot_track = [(36, 7), (36, 21), (40, 25)]
+    board.track("/LED_EN", *slot_track, layer="B.Cu")
+    pins = [(18, 24.65 + 2.54 * i) for i in range(5)]
+    board.header("J1", pins[0], ["/IO0", "/IO1", "/IO2", "/IO3", "+3V3"])
+    from shapely.geometry import LineString
+
+    holes = unary_union([
+        LineString(slot_track).buffer(0.125 + 0.5),
+        *[Point(p).buffer(0.85 + 0.5) for p in pins],
+    ])
+    board.zone("GND", "B.Cu", PLANE - holes)
+    board.save("demo")
+
+
+if __name__ == "__main__":
+    make_all()
