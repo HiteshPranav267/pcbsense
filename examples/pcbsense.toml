@@ -1,0 +1,29 @@
+# PCBSense settings. Every value here is the default, so you can delete what you do not change.
+# Use it with: pcbsense check board.kicad_pcb --config pcbsense.toml
+
+[nets]
+# Net names or patterns. "USB_*" fits "/usb/USB_D+", because the sheet name may be left out.
+fast = []            # e.g. ["USB_*", "*CLK*"]. Nets listed here get high confidence.
+ground = []          # extra ground nets, besides GND, AGND, DGND, VSS and similar
+power = []           # extra power nets, besides +3V3, VCC, VBUS and similar
+ignore = []          # nets that must never be treated as fast
+guess_fast_from_names = true
+
+# Rise time: how long the signal takes to switch, in nanoseconds. See the chip's datasheet.
+# With it, PCBSense can tell whether a gap is short enough not to matter much.
+[nets.rise_time_ns]
+# "USB_D*" = 0.5
+
+[ground_gap]
+min_gap_mm = 0.2             # ignore shorter gaps
+min_detour_mm = 3.0          # ignore holes the return current gets around in less than this
+long_run_mm = 5.0            # but always report a run this long with nothing under it
+pad_escape_mm = 1.0          # ignore the track this close to its own pads and vias
+search_radius_mm = 10.0      # how far to follow a slot
+high_severity_mm = 10.0      # a detour or run this long is high severity
+plane_min_coverage = 0.3     # share of the board a layer must fill to count as a plane
+group_distance_mm = 3.0      # gaps this close together become one finding
+coplanar_distance_mm = 0.5   # ground this close beside the track lowers the severity
+
+[rules]
+mute = []            # e.g. ["GND-POWER-REF"]. Rules: GND-GAP, GND-NONE, GND-POWER-REF
