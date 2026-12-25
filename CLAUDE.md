@@ -10,7 +10,7 @@ Users: students, hobbyists and small teams. It is an early-warning tool, not sig
 
 **Version 1 is built (25 December 2026).** Milestones 1 to 5 are done: parser, ground-gap check,
 reports, validation on 13 KiCad demo boards, README and CI. Next: independent boards for
-validation, a licence, then version 2.
+validation, then version 2.
 
 The parser is our own: kiutils 1.4.8 and kicadfiles 1.0.5 both crash on KiCad 10 files.
 
@@ -144,7 +144,7 @@ and what does not, and wait for the user before starting the next.
 
 - Hitesh is an ECE student building this with friends. Explain decisions simply.
 - Commit locally in small steps. Ask before pushing, publishing, or creating a remote.
-- **Licence is undecided.** Ask before adding a LICENSE file. Do not copy code from kisi
-  or any other GPL project unless the team picks a compatible licence.
+- **Licence: MIT** (decided 25 December 2026). Do not copy code from kisi or any other GPL
+  project.
 - Do not commit other people's boards unless their licence allows it.
 - Leave the two report files unchanged.
