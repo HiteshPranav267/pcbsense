@@ -15,12 +15,14 @@ def only(result):
 
 # --- boards that must stay quiet ---
 
-@pytest.mark.parametrize("name", ["solid_plane", "slot_beside_track", "via_clearance_only"])
+@pytest.mark.parametrize(
+    "name", ["solid_plane", "slot_beside_track", "via_clearance_only", "demo-fixed"]
+)
 def test_good_boards_have_no_findings(check, name):
     result = check(name)
     assert result.status is CheckStatus.CHECKED
     assert result.findings == []
-    assert "40 mm" in result.summary  # it did look at the track
+    assert result.checked_nets  # it did look at the tracks
 
 
 # --- boards with one known mistake ---

@@ -42,7 +42,8 @@ svg.overview{max-height:80vh}svg.zoom{max-width:36rem}
 .table{overflow-x:auto}table{border-collapse:collapse;font-size:.92rem}
 th,td{text-align:left;padding:.3rem 1.2rem .3rem 0;border-bottom:1px solid var(--line)}
 .checks{list-style:none;padding:0;max-width:46rem}
-.checks li{margin:.55rem 0}.checks label{display:grid;grid-template-columns:1.6rem 1fr}
+.checks li{margin:.55rem 0}
+.checks label{display:grid;align-items:start;grid-template-columns:1.6rem 1fr}
 .checks input{margin:.35rem 0 0;justify-self:start}
 .key{display:inline-block;width:.85em;height:.85em;margin:0 .3em 0 .8em;vertical-align:-.08em}
 .key:first-child{margin-left:0}

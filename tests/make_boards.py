@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Sequence
 from pathlib import Path
 
-from shapely.geometry import Point, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 BOARDS = Path(__file__).parent / "boards"
@@ -74,6 +74,19 @@ class BoardWriter:
             f'(footprint "Test:Header" (layer "F.Cu") {self._id()} (at {at[0]} {at[1]})\n'
             f'    (property "Reference" "{ref}" (at 0 -2 0) (layer "F.SilkS"))\n'
             f'    (property "Value" "Header" (at 0 2 0) (layer "F.Fab"))\n    {pads}\n  )'
+        )
+
+    def part(self, ref: str, value: str, at: XY, pads: Sequence[tuple]) -> None:
+        """A surface-mount part. Each pad is (x, y, width, height, net), relative to `at`."""
+        lines = "\n    ".join(
+            f'(pad "{i}" smd rect (at {x} {y}) (size {w} {h}) (layers "F.Cu" "F.Mask")'
+            + (f" {self._net(net, pad=True)})" if net else ")")
+            for i, (x, y, w, h, net) in enumerate(pads, 1)
+        )
+        self.items.append(
+            f'(footprint "Demo:{value}" (layer "F.Cu") {self._id()} (at {at[0]} {at[1]})\n'
+            f'    (property "Reference" "{ref}" (at 0 -2 0) (layer "F.SilkS"))\n'
+            f'    (property "Value" "{value}" (at 0 2 0) (layer "F.Fab"))\n    {lines}\n  )'
         )
 
     def zone(self, net: str, layer: str, copper: Polygon | None, outline: Polygon = PLANE) -> None:
@@ -210,28 +223,92 @@ def make_all() -> None:
     board.save("stale_fill")
 
     make_demo()
+    make_demo("demo-fixed", fixed=True)
 
 
-def make_demo() -> None:
-    """The example in the README: two mistakes and one clean clock."""
+def make_demo(name: str = "demo", fixed: bool = False) -> None:
+    """The example in the README and the manual: two mistakes and one clean clock.
+
+    `fixed` gives the repaired board. The LED sits on the near side of the USB pair, so its
+    track no longer cuts the plane, and the zone clearance at the header is 0.2 mm, not 0.5.
+    """
     board = BoardWriter()
-    path = [(5, 12), (22, 12), (26, 16), (52, 16)]
-    board.track("/USB_D+", *path)
-    board.track("/USB_D-", *[(x - 0.2, y + 0.5) for x, y in path])
-    board.track("/SPI_CLK", (7, 31), (34, 31), (37, 28), (54, 28))
-    board.track("/MCO_CLK", (8, 5), (52, 5))
-    slot_track = [(36, 7), (36, 21), (40, 25)]
-    board.track("/LED_EN", *slot_track, layer="B.Cu")
-    pins = [(18, 24.65 + 2.54 * i) for i in range(5)]
-    board.header("J1", pins[0], ["/IO0", "/IO1", "/IO2", "/IO3", "+3V3"])
-    from shapely.geometry import LineString
 
-    holes = unary_union([
-        LineString(slot_track).buffer(0.125 + 0.5),
-        *[Point(p).buffer(0.85 + 0.5) for p in pins],
+    # Fast nets. USB crosses the /LED_EN slot, SPI_CLK crosses the header, MCO_CLK is fine.
+    board.track("/USB_D+", (4, 12), (22, 12), (26, 16), (52, 16))
+    board.track("/USB_D-", (4, 12.5), (21.8, 12.5), (25.8, 16.5), (52, 16.5))
+    board.track("/SPI_CLK", (7, 31), (34, 31), (37, 28), (54, 28))
+    board.track("/MCO_CLK", (8, 5), (45, 5), (52, 12))
+
+    # /LED_EN dives through the ground plane, except on the repaired board.
+    slot = [(36, 7), (36, 21), (40, 25)]
+    board.track("/LED_EN", (52, 12.5), (51, 12.5), (45.5, 7), slot[0])
+    if fixed:
+        resistor, led, led_ground, step = slot[0], (32.5, 7), (29.4, 7), -1.6
+    else:
+        board.track("/LED_EN", *slot, layer="B.Cu")
+        board.track("/LED_EN", slot[-1], (41.5, 25))
+        board.via("/LED_EN", slot[0])
+        board.via("/LED_EN", slot[-1])
+        resistor, led, led_ground, step = (41.5, 25), (45, 25), (48, 25), 1.6
+
+    # Power and the slow signals.
+    board.track("/VBUS", (4, 11), (2.2, 11), (2.2, 19), (8, 19), width=0.5)
+    board.track("+3V3", (13, 21), (48, 21), (50, 19), width=0.4)
+    board.track("+3V3", (50, 19), (52, 19))
+    board.track("+3V3", (48, 21), (50, 23), (57.6, 23), (57.6, 26.73), width=0.4)
+    board.track("+3V3", (28, 21), (28, 23.05))
+    board.track("+3V3", (31, 21), (31, 25.6))
+    board.track("/IO0", (18, 24.65), (28, 24.65))
+    board.track("/IO1", (18, 27.19), (31, 27.19))
+    board.track("/LED_A", (resistor[0] + step, resistor[1]), led)
+    for start, end in [((4, 13.5), (4, 15)), ((8, 23), (6, 23)),
+                       ((led[0] + step, led[1]), led_ground),
+                       ((44, 22.6), (44, 23.7)), ((54.5, 24.6), (52.8, 24.6)),
+                       ((52, 20), (50.6, 20.4)), ((54, 30.54), (54, 32))]:
+        board.track("GND", start, end)
+        board.via("GND", end)
+
+    board.part("J2", "USB", (4, 12), [
+        (0, -1, 1.6, 0.5, "/VBUS"), (0, 0, 1.6, 0.3, "/USB_D+"), (0, 0.5, 1.6, 0.3, "/USB_D-"),
+        (0, 1.5, 1.6, 0.6, "GND"),
     ])
-    board.zone("GND", "B.Cu", PLANE - holes)
-    board.save("demo")
+    left = {0: "/MCO_CLK", 1: "/LED_EN", 8: "/USB_D+", 9: "/USB_D-", 14: "+3V3", 16: "GND"}
+    board.part("U1", "MCU", (54.5, 16), [
+        *[(-2.5, -4 + 0.5 * i, 1.2, 0.28, left.get(i, "")) for i in range(17)],
+        *[(2.5, 4 - 0.5 * i, 1.2, 0.28, "") for i in range(17)],
+    ])
+    board.part("U2", "Flash", (55.8, 28.635), [
+        *[(-1.8, -1.905 + 1.27 * i, 1.4, 0.6, n)
+          for i, n in enumerate(["", "/SPI_CLK", "", "GND"])],
+        *[(1.8, 1.905 - 1.27 * i, 1.4, 0.6, n) for i, n in enumerate(["", "", "", "+3V3"])],
+    ])
+    board.part("U3", "3V3_Regulator", (10, 21), [
+        (-2, -2, 1.8, 1, "/VBUS"), (-2, 0, 1.8, 1, "+3V3"), (-2, 2, 1.8, 1, "GND"),
+        (3, 0, 1.8, 3.4, "+3V3"),
+    ])
+    board.track("+3V3", (8, 21), (13, 21), width=0.4)
+    board.part("TP1", "Clock_out", (8, 5), [(0, 0, 1.5, 1.5, "/MCO_CLK")])
+    board.part("J3", "SPI", (7, 31), [(0, 0, 1.6, 0.8, "/SPI_CLK")])
+    two = (0, 0, 0.9, 0.9)
+    for ref, value, at, shift, nets in [
+        ("R1", "330R", resistor, (step, 0), ("/LED_EN", "/LED_A")),
+        ("D1", "LED", led, (step, 0), ("/LED_A", "GND")),
+        ("R2", "10k", (28, 23.05), (0, 1.6), ("+3V3", "/IO0")),
+        ("R3", "10k", (31, 25.6), (0, 1.6), ("+3V3", "/IO1")),
+        ("C1", "100n", (44, 21), (0, 1.6), ("+3V3", "GND")),
+        ("C2", "100n", (54.5, 23), (0, 1.6), ("+3V3", "GND")),
+    ]:
+        board.part(ref, value, at, [(*two, nets[0]), (*shift, *two[2:], nets[1])])
+
+    pins = [(18, 24.65 + 2.54 * i) for i in range(5)]
+    board.header("J1", pins[0], [f"/IO{i}" for i in range(5)])
+    holes = [Point(p).buffer(0.85 + (0.2 if fixed else 0.5)) for p in pins]
+    if not fixed:
+        holes.append(LineString(slot).buffer(0.125 + 0.5))
+        holes += [Point(p).buffer(0.4 + 0.5) for p in (slot[0], slot[-1])]
+    board.zone("GND", "B.Cu", PLANE - unary_union(holes))
+    board.save(name)
 
 
 if __name__ == "__main__":
