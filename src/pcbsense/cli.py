@@ -1,0 +1,133 @@
+"""Command line: `pcbsense info` and `pcbsense check`."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections import Counter
+from pathlib import Path
+
+from pcbsense import __version__
+from pcbsense.checks import run_checks
+from pcbsense.config import Config, ConfigError, load_config
+from pcbsense.model import Board, CheckResult, Severity
+from pcbsense.parser import BoardError, load_board
+from pcbsense.report.checklist import build_checklist, to_markdown
+from pcbsense.report.html_report import to_html
+from pcbsense.report.json_report import to_json
+
+EXIT_OK, EXIT_FINDINGS, EXIT_ERROR = 0, 1, 2
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="pcbsense",
+        description="Finds layout mistakes in KiCad boards and explains them. Runs offline.",
+    )
+    parser.add_argument("--version", action="version", version=f"pcbsense {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    info = commands.add_parser("info", help="show what is in a board file")
+    info.add_argument("board", type=Path, help="a .kicad_pcb file")
+
+    check = commands.add_parser("check", help="check a board and write a report")
+    check.add_argument("board", type=Path, help="a .kicad_pcb file")
+    check.add_argument("--config", type=Path, help="settings file (.toml)")
+    check.add_argument("--out", type=Path, help="write an HTML report here")
+    check.add_argument("--json", type=Path, help="write the results as JSON here")
+    check.add_argument("--checklist", type=Path, help="write the bring-up checklist here (.md)")
+    check.add_argument(
+        "--fail-on", choices=["low", "medium", "high"],
+        help="exit with code 1 if a finding is at least this severe (for scripts and CI)",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # old Windows consoles cannot print every character
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "info":
+            print(board_info(load_board(args.board)))
+            return EXIT_OK
+        return _check(args)
+    except (BoardError, ConfigError) as error:
+        print(f"error: {error}", file=sys.stderr)
+    except OSError as error:
+        print(f"error: cannot write the report: {error}", file=sys.stderr)
+    return EXIT_ERROR
+
+
+def _check(args: argparse.Namespace) -> int:
+    config: Config = load_config(args.config)
+    board = load_board(args.board)
+    results = run_checks(board, config)
+    print(summary(board, results))
+    outputs = [
+        (args.out, lambda: to_html(board, results, config)),
+        (args.json, lambda: to_json(board, results, config)),
+        (args.checklist, lambda: to_markdown(board, build_checklist(board, results, config))),
+    ]
+    for path, build in outputs:
+        if path is not None:
+            if path.resolve() == args.board.resolve():
+                raise BoardError("The output file is the board file. Choose another name.")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(build(), encoding="utf-8", newline="\n")
+            print(f"Wrote {path}")
+    if args.fail_on:
+        limit = Severity(args.fail_on).rank
+        if any(f.severity.rank >= limit for r in results for f in r.findings):
+            return EXIT_FINDINGS
+    return EXIT_OK
+
+
+def summary(board: Board, results: list[CheckResult]) -> str:
+    lines = [board.path.name]
+    lines += [f"  warning: {warning}" for warning in board.warnings]
+    for result in results:
+        lines.append(f"  {result.name}: {result.status}. {result.summary}")
+        lines += [f"    {note}" for note in result.notes]
+        for number, finding in enumerate(result.findings, 1):
+            place = finding.layer
+            if finding.x is not None:
+                place += f" at ({finding.x:.1f}, {finding.y:.1f})"
+            lines.append(
+                f"  {number}. [{finding.severity}, {finding.confidence} confidence] "
+                f"{finding.title}"
+            )
+            lines.append(f"     {place}: {finding.measured}")
+        if result.muted:
+            lines.append(f"  {result.muted} muted finding(s) not shown")
+        if not result.findings and result.checked_nets:
+            lines.append("  No findings.")
+    return "\n".join(lines)
+
+
+def board_info(board: Board) -> str:
+    tracks = Counter(track.layer for track in board.tracks)
+    arcs = sum(1 for track in board.tracks if track.mid is not None)
+    lines = [
+        board.path.name,
+        f"  Saved by:   {board.generator or 'unknown'} (format {board.format_version})",
+        f"  Thickness:  {board.thickness or 'unknown'} mm",
+        f"  Nets:       {len(board.nets)}",
+        f"  Tracks:     {len(board.tracks)} pieces, {arcs} of them arcs",
+        f"  Vias:       {len(board.vias)}",
+        f"  Footprints: {len(board.footprints)} with {len(board.pads)} pads",
+        "",
+        "  Copper layers, top to bottom:",
+    ]
+    for layer in board.copper_layers:
+        nets = Counter(z.net or "no net" for z in board.zones for f in z.fills if f.layer == layer)
+        zones = ", ".join(name for name, _ in nets.most_common(4)) or "none"
+        lines.append(f"    {layer:<8} {tracks[layer]:>6} track pieces   filled zones: {zones}")
+    drawn = [z for z in board.zones if z.fill_enabled and not z.is_teardrop]
+    unfilled = sum(1 for zone in drawn if not zone.fills)
+    lines += ["", f"  Zones:      {len(drawn)}, {unfilled} of them without any fill"]
+    if drawn and unfilled == len(drawn):
+        lines.append("  No zone is filled. In KiCad, press B to refill zones, then save.")
+    lines += [f"  warning: {warning}" for warning in board.warnings]
+    return "\n".join(lines)
