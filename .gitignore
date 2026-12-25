@@ -16,3 +16,12 @@ checklist.md
 # Early planning reports. Kept locally: they contain known errors (see CLAUDE.md).
 PCBSense_5_Major_Problems.docx
 PCBSense_Differentiators_Report.pdf
+
+# LaTeX build files. The finished manual is docs/PCBSense_User_Manual.pdf.
+docs/manual/*.aux
+docs/manual/*.fdb_latexmk
+docs/manual/*.fls
+docs/manual/*.log
+docs/manual/*.out
+docs/manual/*.toc
+docs/manual/*.pdf

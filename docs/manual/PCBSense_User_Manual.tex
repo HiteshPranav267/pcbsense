@@ -1,0 +1,840 @@
+% PCBSense manual. Build: latexmk -pdf PCBSense_User_Manual.tex
+% Design: style.tex (pages) and cover.tex (cover). Screenshots: screenshots.py
+\documentclass[11pt,twoside,openany]{report}
+\input{style}
+\input{cover}
+\hypersetup{pdftitle={PCBSense: Setup and Everyday Use},pdfauthor={Hitesh Pranav Reddy},pdfsubject={Finding ground gaps in KiCad boards},bookmarksnumbered,bookmarksopen,bookmarksopenlevel=0}
+
+\begin{document}
+\begin{Form}
+\pagenumbering{roman}
+\FrontCover
+
+% ---- credits
+\thispagestyle{empty}
+\vspace*{\fill}
+{\heavy\fontsize{20}{24}\selectfont\color{board}PCBSense\par}
+{\sans Setup and Everyday Use\par}
+\vspace{10pt}
+First edition, December 2026. Written for version 0.1.0.
+
+\vspace{8pt}
+\begin{tabular}{@{}p{2.6cm}>{\raggedright\arraybackslash}p{10.2cm}@{}}
+\hd{Made by} & Hitesh Pranav Reddy \\ \addlinespace[5pt]
+\hd{Home page} & \url{https://github.com/HiteshPranav267/pcbsense} \\ \addlinespace[5pt]
+\hd{Licence} & MIT. You can use, change and share PCBSense, as long as you keep the licence text \\
+\end{tabular}
+
+\vspace{12pt}
+\notebox{This book is clickable.}{Click a line in the contents, a chapter number or a yellow number on a picture to jump there. The boxes can be ticked and the fields can be filled in. Save the file afterwards to keep what you entered. Not every PDF viewer can do this. Microsoft Edge, Chrome and Adobe Reader can.}
+
+{\small Every chapter opens with four tracks over ground. One of them crosses a gap.\par}
+\clearpage
+
+\Contents
+
+\vspace{22pt}
+\begin{tcolorbox}[sharp corners,colback=tint,colframe=tint,boxrule=0pt,borderline west={3pt}{0pt}{board},left=10pt,right=8pt,top=8pt,bottom=8pt]
+{\head\large\color{board}Where to Start\par}\vspace{5pt}
+\begin{tabular}{@{}p{7.2cm}p{4.6cm}@{}}
+You are new to PCBSense & \go{ch:before}{Chapter}, then read on \\[3pt]
+It is set up and you want to try it & \go{ch:first}{Chapter} \\[3pt]
+You want to check your own board & \go{ch:own}{Chapter} \\[3pt]
+You have a finding in front of you & \go{ch:results}{Chapter} \\[3pt]
+Something does not work & \go{ch:trouble}{Chapter} \\[3pt]
+Your board has arrived from the maker & \go{ch:sheet}{Appendix} \\[3pt]
+You only forgot a command & \go{ch:quick}{Appendix} \\
+\end{tabular}
+\end{tcolorbox}
+\clearpage
+\pagenumbering{arabic}
+
+% ================================================================
+\chapter{Welcome}
+
+Thank you for using PCBSense. This book shows you how to set it up, how to check a board, and what to do with the result. You do not need to know how the program works inside.
+
+\section{What PCBSense Does}
+You give PCBSense a finished KiCad board. It finds the fast signals and looks at the ground copper under them. Where that copper is missing, it tells you \textbf{what is wrong, why it matters, how to fix it, and how to test it} once the board is built.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=0.94mm,y=1mm,>={Stealth[length=2.6mm]},t/.style={font=\sans\footnotesize,align=center,anchor=north}]
+% board
+\fill[trace] (0,0) rectangle (18,20); \draw[gold,line width=0.7mm] (0,14) -- (6,14) -- (10,9) -- (18,9); \fill[white] (12,0) rectangle (13.4,20); \draw[gold,line width=0.7mm] (11.5,9) -- (14,9);
+\foreach \x/\y in {3/4,3/17,8/4,16/16} {\fill[gold] (\x,\y) circle (1.1); \fill[white] (\x,\y) circle (0.45);}
+% program
+\foreach \x in {43,47,51,55} \fill[lead!80!chip] (\x-0.7,-0.5) rectangle (\x+0.7,20.5);
+\fill[chip] (38,2) rectangle (60,18); \node[text=silk,font=\head\footnotesize] at (49,10) {PCBSense};
+% report
+\draw[board,line width=0.7mm,fill=white] (82,0) rectangle (99,20); \fill[trace!35] (84.5,10.5) rectangle (96.5,17.5); \draw[gold,line width=0.6mm] (84.5,14) -- (96.5,14); \draw[gap,line width=0.8mm] (89,14) -- (92,14);
+\foreach \y in {3,5.5,8} \draw[trace!60,line width=0.5mm] (84.5,\y) -- (96.5,\y);
+% repaired board
+\fill[trace] (120,0) rectangle (138,20); \draw[gold,line width=0.7mm] (120,14) -- (126,14) -- (130,9) -- (138,9);
+\foreach \x/\y in {123/4,123/17,128/4,136/16} {\fill[gold] (\x,\y) circle (1.1); \fill[white] (\x,\y) circle (0.45);}
+\foreach \a/\b in {21/35,63/79,102/117} \draw[->,board,line width=0.7mm] (\a,10) -- (\b,10);
+\node[t] at (9,-3) {Your KiCad\\board}; \node[t] at (49,-3) {checks it}; \node[t] at (90.5,-3) {A report\\with pictures}; \node[t] at (129,-3) {You repair\\the board};
+\end{tikzpicture}
+\caption{How PCBSense is used.}
+\end{figure}
+
+\section{The Gap}
+Current always flows in a loop. What goes out along a track has to come back. For a \textbf{fast signal}, the return current flows in the ground copper directly under the track.
+
+If that copper has a gap, the signal does not notice. It simply carries on along its track. But the return current has to walk around the gap.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm,>={Stealth[length=2.4mm]}]
+\foreach \o/\g in {0/0,68/1} {
+  \fill[trace!30] (\o,0) rectangle (\o+60,34);
+  \ifnum\g=1 \fill[white] (\o+27,8) rectangle (\o+33,34.2);\fi
+  \draw[gold,line width=1.3mm] (\o,24) -- (\o+60,24);
+  \draw[->,chip,line width=0.5mm] (\o+3,28) -- (\o+16,28) node[right,inner sep=2pt,font=\sans\scriptsize] {signal};}
+\draw[->,gap,dashed,line width=0.7mm] (57,21) -- (3,21);
+\draw[->,gap,dashed,line width=0.7mm] (125,21) -- (103,21) -- (103,5) -- (93,5) -- (93,21) -- (71,21);
+\node[font=\sans\scriptsize,text=gap] at (30,17.5) {return current};
+\node[font=\sans\footnotesize,anchor=north] at (30,-2) {Solid ground: a small loop};
+\node[font=\sans\footnotesize,anchor=north] at (98,-2) {A gap: a large loop};
+\end{tikzpicture}
+\caption{A track seen from above, with the ground copper under it.}
+\end{figure}
+
+A large loop makes the signal ring, picks up noise and radiates. KiCad's own design rule check normally says nothing about it, because the board can be made without any problem.
+
+\section{What It Does Not Do}
+\notebox{Important.}{PCBSense is an early warning and not a sign-off. It looks for ground gaps only. It does not check track width, decoupling, heat or whether your circuit works. Run KiCad's design rule check as well.}
+
+\Needspace{230pt}
+\section{Words Used in This Book}
+\begin{longtable*}{@{}L{3.4cm}L{10.4cm}@{}}
+\toprule
+\hd{Word} & \hd{Meaning} \\
+\midrule
+\endhead
+Net & All copper that belongs to one connection. Every net has a name, such as \code{GND} \\
+Fast signal & A signal that switches quickly. USB and clocks are examples \\
+Rise time & How long a signal takes to switch, in nanoseconds (ns) \\
+Ground plane & A copper layer that is mostly solid and connected to ground \\
+Zone & An area in KiCad that is to be filled with copper \\
+Slot & A long, narrow gap in a plane \\
+Clearance & The empty ring that KiCad leaves around a pad or via \\
+Via & A small plated hole that connects copper layers \\
+Finding & One problem in the report \\
+Terminal & A window in which you type commands. On Windows it is called PowerShell \\
+\bottomrule
+\end{longtable*}\addtocounter{table}{-1}
+
+% ================================================================
+\chapter{Before You Set It Up}
+\label{ch:before}
+
+The setup takes a few steps and has to be done only once. Go through this list first and tick what you have.
+
+\section{What You Need}
+\begin{table}[H]
+\begin{tabular}{@{}cL{4.2cm}L{8.6cm}@{}}
+\toprule
+ & \hd{Item} & \hd{Remark} \\
+\midrule
+\tick & A computer & Windows, Linux or macOS. An ordinary laptop is enough \\
+\addlinespace
+\tick & Internet connection & Needed for the setup only \\
+\addlinespace
+\tick & Git & Downloads PCBSense. You install it in \go{sec:win}{Section} \\
+\addlinespace
+\tick & uv & Runs PCBSense and brings its own Python. You install it in \go{sec:win}{Section} \\
+\addlinespace
+\tick & A web browser & Shows the report \\
+\addlinespace
+\tick & A board & A \code{.kicad_pcb} file saved by KiCad 6 to 10. For the first try, use the example that comes with PCBSense \\
+\bottomrule
+\end{tabular}
+\end{table}
+KiCad does not have to be installed on the computer that runs PCBSense. You need it only to repair the board.
+
+\section{How to Type the Commands}
+Everything in a blue box like this one is something you type into the terminal:
+\begin{cmd}
+uv run pcbsense --version
+\end{cmd}
+Type one line, press Enter, and wait until it has finished before you type the next. Text after a \texttt{\#} is a remark for you and does not have to be typed. You can also copy the lines from this book. A white box with a thin frame shows what the program prints.
+
+% ================================================================
+\chapter{Setting It Up}
+\label{ch:setup}
+
+Follow the section for your computer: \go{sec:win}{Section} for Windows, \go{sec:lin}{Section} for Linux and macOS. Then do the check in \go{sec:check}{Section}.
+
+\section{Windows}
+\label{sec:win}
+
+\step{1}{Install Git and uv}
+Click on the Start menu, type \emph{PowerShell} and press Enter. In the window, type:
+\begin{cmd}
+winget install --id Git.Git -e
+winget install --id astral-sh.uv -e
+\end{cmd}
+If you already have one of them, leave its line out. \textbf{Close PowerShell and open it again.} New programs are only seen by new windows.
+
+\step{2}{Download PCBSense}
+\begin{cmd}
+git clone https://github.com/HiteshPranav267/pcbsense
+cd pcbsense
+\end{cmd}
+You now have a folder called \code{pcbsense}, and the terminal is inside it.
+
+\step{3}{Start it once}
+\begin{cmd}
+uv run pcbsense --version
+\end{cmd}
+The first start takes longer, because uv downloads what PCBSense needs. If Python is missing or too old, uv brings its own. Continue with \go{sec:check}{Section}.
+
+\section{Linux and macOS}
+\label{sec:lin}
+
+\step{1}{Install Git and uv}
+On Ubuntu or Debian, install Git first. On macOS, type \code{xcode-select --install} instead of the first line.
+\begin{cmd}
+sudo apt install -y git
+curl -LsSf https://astral.sh/uv/install.sh | sh
+\end{cmd}
+Close the terminal and open it again.
+
+\step{2}{Download and start PCBSense}
+\begin{cmd}
+git clone https://github.com/HiteshPranav267/pcbsense
+cd pcbsense
+uv run pcbsense --version
+\end{cmd}
+
+\section{Check That It Works}
+\label{sec:check}
+Ask PCBSense to describe the example board:
+\begin{cmd}
+uv run pcbsense info examples/demo.kicad_pcb
+\end{cmd}
+\Needspace{190pt}
+You should see this:
+\begin{out}
+demo.kicad_pcb
+  Saved by:   pcbsense_tests 10.0 (format 20260206)
+  Thickness:  1.6 mm
+  Nets:       14
+  Tracks:     39 pieces, 0 of them arcs
+  Vias:       9
+  Footprints: 13 with 69 pads
+
+  Copper layers, top to bottom:
+    F.Cu         37 track pieces   filled zones: none
+    B.Cu          2 track pieces   filled zones: GND
+
+  Zones:      1, 0 of them without any fill
+\end{out}
+If you do, the setup is complete. If not, go to \go{ch:trouble}{Chapter}.
+
+\section{Next Time}
+\label{sec:next}
+There is nothing to switch on. Open a terminal, go to the folder, and type your command:
+\begin{cmd}
+cd path/to/pcbsense
+uv run pcbsense check my_board.kicad_pcb --out report.html
+\end{cmd}
+
+% ================================================================
+\chapter{Your First Check}
+\label{ch:first}
+
+PCBSense comes with a small example board that has two mistakes. In this chapter you find them, and then you look at the repaired board.
+
+\section{Run It}
+\begin{cmd}
+uv run pcbsense check examples/demo.kicad_pcb --out report.html
+\end{cmd}
+\begin{out}
+demo.kicad_pcb
+  Ground gaps under fast signals: checked. Checked 194 mm of track on 4 fast net(s).
+  1. [high, medium confidence] /USB_D-, /USB_D+ cross a slot cut by another track
+     F.Cu at (36.0, 16.5): 1.2 mm of track without a plane, return path detour 20 mm or more
+  2. [high, medium confidence] /SPI_CLK crosses a row of pad or via clearances
+     F.Cu at (18.0, 31.0): 0.9 mm of track without a plane, return path detour roughly 10 mm
+Wrote report.html
+\end{out}
+The terminal shows the short version. The full report is in the file \code{report.html}. Open it with a double click, or type \code{start report.html} on Windows.
+
+\section{Know Your Report}
+\begin{figure}[H]
+\centering
+\begin{shot}{top}{0.86}{figures/report_top.png}
+\pinleft[0.015]{1}{0.944}
+\pinleft[0.015]{2}{0.868}
+\pinright[0.70]{3}{0.818}
+\pinleft[0.015]{4}{0.781}
+\pinat{5}{0.50,0.52}{0.573,0.462}
+\pinleft[0.015]{6}{0.030}
+\end{shot}
+\caption{The top of the report for the example board.}
+\end{figure}
+
+\begin{table}[H]
+\begin{tabular}{@{}cL{3.6cm}L{9.2cm}@{}}
+\toprule
+\hd{No.} & \hd{Part} & \hd{What it tells you} \\
+\midrule
+\row{top}{1} & Board & The file name and the size of the board \\
+\row{top}{2} & Result & How many findings there are, and how serious \\
+\row{top}{3} & Status & Must say \emph{checked}. See \go{sec:status}{Section} if it does not \\
+\row{top}{4} & Fast nets & Click it to see which nets were checked, and why \\
+\row{top}{5} & Marker & One finding. Click it to go to the details \\
+\row{top}{6} & Key & What the colours mean \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\notebox{Always open number 4.}{PCBSense can only check nets it knows to be fast. If one of yours is missing from the list, it was not checked. \go{sec:fast}{Section} shows how to add it.}
+
+\section{Read a Finding}
+\label{sec:finding}
+\begin{figure}[H]
+\centering
+\begin{shot}{find}{0.80}{figures/finding.png}
+\pinleft[0.015]{1}{0.943}
+\pinat{2}{0.47,0.83}{0.367,0.750}
+\pinleft[0.015]{3}{0.501}
+\pinleft[0.015]{4}{0.422}
+\pinleft[0.015]{5}{0.321}
+\pinleft[0.015]{6}{0.219}
+\pinleft[0.015]{7}{0.117}
+\pinleft[0.015]{8}{0.025}
+\end{shot}
+\caption{The first finding: a USB pair crosses a slot.}
+\end{figure}
+
+\begin{table}[H]
+\begin{tabular}{@{}cL{3.6cm}L{9.2cm}@{}}
+\toprule
+\hd{No.} & \hd{Part} & \hd{What it tells you} \\
+\midrule
+\row{find}{1} & Severity, confidence & How big the problem is, and how sure PCBSense is that the net is fast. See \go{sec:levels}{Section} \\
+\row{find}{2} & Picture & Green is ground copper. Red is the piece of track with none under it \\
+\row{find}{3} & What & The nets, the layers and the reason for the gap \\
+\row{find}{4} & Why & What the gap does to the signal \\
+\row{find}{5} & Fix & What you can change \\
+\row{find}{6} & Bench test & How to see the effect on the finished board \\
+\row{find}{7} & Measured & The length without ground, and the detour of the return current \\
+\row{find}{8} & Where & The position, so that you can find it in KiCad \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Here the net \code{/LED_EN} runs through the ground layer and cuts it in two. The USB pair on the other side crosses the cut.
+
+The second finding has another reason. The clearances around the pins of a connector are so wide that they touch. Together they form one long slot:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\textwidth]{figures/finding_header.png}
+\caption{The second finding: a clock crosses a row of pins.}
+\end{figure}
+
+\section{Look at the Repaired Board}
+The folder also contains the same board after the repair. The LED has moved to the near side of the USB pair, so its track no longer cuts the ground. The clearance at the connector is 0.2 mm instead of 0.5 mm.
+\begin{cmd}
+uv run pcbsense check examples/demo-fixed.kicad_pcb --out fixed.html
+\end{cmd}
+\begin{out}
+demo-fixed.kicad_pcb
+  Ground gaps under fast signals: checked. Checked 194 mm of track on 4 fast net(s).
+  No findings.
+Wrote fixed.html
+\end{out}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\textwidth]{figures/report_fixed.png}
+\caption{The report for the repaired board.}
+\end{figure}
+
+This is how you work with your own boards: check, repair, check again.
+
+% ================================================================
+\chapter{Checking Your Own Board}
+\label{ch:own}
+
+\section{Prepare It in KiCad}
+\begin{table}[H]
+\begin{tabular}{@{}cL{12.8cm}@{}}
+\toprule
+\tick & Open the board in KiCad's PCB Editor \\
+\addlinespace
+\tick & Press \textbf{B} to fill all zones. This puts the real copper into the file \\
+\addlinespace
+\tick & Save the board with \textbf{Ctrl+S} \\
+\bottomrule
+\end{tabular}
+\end{table}
+\notebox{Do not leave out the B.}{PCBSense reads the copper that KiCad saved. If you moved a track and did not refill the zones, the copper in the file is out of date.}
+
+\section{Run the Check}
+Put the path of your board into the command. Use quotation marks if it contains spaces.
+\begin{cmd}
+uv run pcbsense check "C:\work\my board\my board.kicad_pcb" --out report.html
+\end{cmd}
+Your board file is only read and never changed.
+
+\section{Tell It Which Nets Are Fast}
+\label{sec:fast}
+Without help, PCBSense guesses from the names of the nets. \code{USB_D+} and \code{SPI_CLK} are recognised. \code{DATA7} is not. The report shows what it found:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\textwidth]{figures/nets.png}
+\caption{The list of fast nets, opened with a click.}
+\end{figure}
+
+It is better to say it yourself. Make a text file called \code{pcbsense.toml} next to your board:
+\begin{cmd}
+[nets]
+fast = ["USB_*", "*CLK*", "DATA7"]     # * stands for any text
+ignore = ["SLOW_CLK"]                  # never treat these as fast
+\end{cmd}
+Then add it to the command:
+\begin{cmd}
+uv run pcbsense check my_board.kicad_pcb --config pcbsense.toml --out report.html
+\end{cmd}
+Nets that you list get \emph{high} confidence. All other settings are in \go{ch:settings}{Chapter}.
+
+\section{Find the Place in KiCad}
+The report gives a position such as \emph{F.Cu, x 36.00 mm, y 16.50 mm}. In the PCB Editor, move the mouse until the status bar at the bottom shows the same x and y, and switch to the layer named in the report.
+
+If the numbers do not fit at all, KiCad may be counting from another origin. In \emph{Preferences}, under \emph{PCB Editor} and \emph{Origins \& Axes}, set the display origin to \emph{Page origin}.
+
+\section{Repair and Check Again}
+Make the change, press B, save, and run the same command again. The old report is replaced. \go{sec:fixes}{Section} lists the usual repairs.
+
+% ================================================================
+\chapter{Understanding the Results}
+\label{ch:results}
+
+If you only want to know what to do next, go straight to \go{sec:decide}{Section}.
+
+\section{Severity and Confidence}
+\label{sec:levels}
+\textbf{Severity} says how big the gap is.
+\begin{table}[H]
+\begin{tabular}{@{}L{2.4cm}L{11.4cm}@{}}
+\toprule
+\hd{Severity} & \hd{Meaning} \\
+\midrule
+High & The detour, or the length without ground, is 10 mm or more. Also used if the board has no ground plane at all \\
+\addlinespace
+Medium & A smaller gap that is still worth repairing \\
+\addlinespace
+Low & Ground copper runs right beside the track and helps, or the rise time you entered is slow enough \\
+\addlinespace
+Info & A remark. Usually there is nothing to do \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Needspace{120pt}
+\textbf{Confidence} says how sure PCBSense is that this matters.
+\begin{table}[H]
+\begin{tabular}{@{}L{2.4cm}L{11.4cm}@{}}
+\toprule
+\hd{Confidence} & \hd{Meaning} \\
+\midrule
+High & You listed the net as fast \\
+\addlinespace
+Medium & The name of the net looks fast \\
+\addlinespace
+Low & The name only looks like one half of a pair \\
+\bottomrule
+\end{tabular}
+\end{table}
+Confidence is one step lower if ground copper runs beside the track.
+
+\section{What Should I Do with This Finding?}
+\label{sec:decide}
+Start at the top. The blue boxes can be clicked.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm,>={Stealth[length=2.4mm]},
+ q/.style={draw=board,line width=0.5mm,fill=white,text width=47mm,align=center,inner sep=6pt,font=\sans\small},
+ a/.style={fill=board,text=silk,text width=40mm,align=center,inner sep=6pt,font=\sans\small},
+ l/.style={font=\head\footnotesize,text=board}]
+\node[q] (q1) at (0,0) {Is this net really fast?};
+\node[q] (q2) at (0,-28) {Is the severity high or medium?};
+\node[q] (q3) at (0,-56) {Can you still change the board?};
+\node[a] (a1) at (76,0) {\hyperref[sec:fast]{Add it to \emph{ignore}\\Section~\ref*{sec:fast}}};
+\node[a] (a2) at (76,-28) {\hyperref[sec:levels]{Look at it once. It can often stay\\Section~\ref*{sec:levels}}};
+\node[a] (a3) at (76,-56) {\hyperref[ch:sheet]{Test it on the bench\\Appendix~\ref*{ch:sheet}}};
+\node[a] (a4) at (0,-83) {\hyperref[sec:fixes]{Repair it\\Section~\ref*{sec:fixes}}};
+\foreach \f/\t in {q1/q2,q2/q3,q3/a4} \draw[->,board,line width=0.6mm] (\f) -- (\t) node[midway,right,l] {Yes};
+\draw[->,board,line width=0.6mm] (q1) -- (a1) node[midway,above,l] {No};
+\draw[->,board,line width=0.6mm] (q2) -- (a2) node[midway,above,l] {No};
+\draw[->,board,line width=0.6mm] (q3) -- (a3) node[midway,above,l] {No};
+\end{tikzpicture}
+\caption{From a finding to a decision.}
+\end{figure}
+
+\section{The Three Rules}
+\begin{table}[H]
+\begin{tabular}{@{}L{3.7cm}L{10.1cm}@{}}
+\toprule
+\hd{Rule} & \hd{Meaning} \\
+\midrule
+\code{GND-GAP} & A fast track crosses a gap in the plane \\
+\addlinespace
+\code{GND-NONE} & There is no ground plane on another layer for these tracks \\
+\addlinespace
+\code{GND-POWER-REF} & The plane under the track is power and not ground. This is often fine \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Needspace{300pt}
+\section{The Usual Repairs}
+\label{sec:fixes}
+\begin{longtable*}{@{}L{4.4cm}L{9.4cm}@{}}
+\toprule
+\hd{The report says} & \hd{What to do} \\
+\midrule
+\endhead
+A slot cut by another track & Move that track to another layer or around the crossing. On a 2-layer board, you can also place ground vias on both sides of the crossing and join them with ground copper on the layer of the fast track \\
+\addlinespace
+A row of pad or via clearances & Make the clearance of the zone smaller, so that copper flows between the pins. Check your PCB maker's minimum first. Or go around the row \\
+\addlinespace
+The split between two planes & Keep the track over one plane. If it has to cross, place a 100 nF capacitor between the two planes, next to the crossing \\
+\addlinespace
+An area without ground copper & Extend the zone, or move the track over solid ground \\
+\addlinespace
+No ground plane & Fill one whole layer with ground, and keep other tracks off it as far as you can \\
+\bottomrule
+\end{longtable*}\addtocounter{table}{-1}
+
+\section{Checked, Partly Checked, Not Checked}
+\label{sec:status}
+\emph{No findings} is good news only if the board was really checked. That is why the report always shows a status.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.84\textwidth]{figures/not_checked.png}
+\caption{A board whose zones were not filled. This is not a pass.}
+\end{figure}
+
+\begin{table}[H]
+\begin{tabular}{@{}L{3.2cm}L{10.6cm}@{}}
+\toprule
+\hd{Status} & \hd{What to do} \\
+\midrule
+Checked & Read the findings \\
+\addlinespace
+Partly checked & Some zones are empty or out of date. Press B in KiCad, save, and run it again \\
+\addlinespace
+Not checked & Read the reason. Either the zones are not filled, or no fast net or no ground net was found \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================================================
+\chapter{Settings}
+\label{ch:settings}
+
+You can leave everything as it is. If you want to change something, copy \code{examples/pcbsense.toml}. It contains all settings with their normal values.
+
+\section{Rise Times}
+A gap matters more if the signal is faster. If you know the rise time from the data sheet of the chip, enter it in nanoseconds:
+\begin{cmd}
+[nets.rise_time_ns]
+"USB_D*" = 0.5
+"SPI_CLK" = 5
+\end{cmd}
+PCBSense then lowers the severity of gaps that are too short to change the shape of the signal. It also tells you how good your oscilloscope has to be for the bench test. A net with a rise time counts as fast.
+
+\section{Names of Nets}
+\begin{table}[H]
+\begin{tabular}{@{}L{5.0cm}L{8.8cm}@{}}
+\toprule
+\hd{Setting in [nets]} & \hd{Meaning} \\
+\midrule
+\code{fast} & Nets to check \\
+\code{ignore} & Nets that are never fast \\
+\code{ground} & Your ground net, if it is not called GND, AGND, DGND, VSS or similar \\
+\code{power} & Your power nets, if they are not called +3V3, VCC, VBUS or similar \\
+\code{guess_fast_from_names} & Set it to \code{false} to check only the nets you listed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limits}
+\begin{table}[H]
+\begin{tabular}{@{}L{5.0cm}cL{6.8cm}@{}}
+\toprule
+\hd{Setting in [ground\_gap]} & \hd{Normal} & \hd{Meaning} \\
+\midrule
+\code{min_detour_mm} & 3.0 & Gaps with a shorter detour are left out. The clearance of one via or pin stays below it \\
+\code{long_run_mm} & 5.0 & A piece this long without ground is always reported \\
+\code{high_severity_mm} & 10.0 & From here on, severity is high \\
+\code{pad_escape_mm} & 1.0 & This close to its own pads and vias, a track is not checked \\
+\code{plane_min_coverage} & 0.3 & Share of the board that a layer has to fill to count as a plane \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Switching a Rule Off}
+\begin{cmd}
+[rules]
+mute = ["GND-POWER-REF"]
+\end{cmd}
+The report still says how many findings were muted.
+
+% ================================================================
+\chapter{All Commands}
+\label{ch:commands}
+
+\section{Describe a Board}
+\begin{cmd}
+uv run pcbsense info my_board.kicad_pcb
+\end{cmd}
+
+\section{Check a Board}
+\begin{cmd}
+uv run pcbsense check my_board.kicad_pcb --out report.html
+\end{cmd}
+You can add any of these at the end. Instead of \code{high}, you can also write \code{medium} or \code{low}.
+\begin{table}[H]
+\begin{tabular}{@{}L{5.4cm}L{8.4cm}@{}}
+\toprule
+\hd{Add} & \hd{What you get} \\
+\midrule
+\code{--out report.html} & The report with pictures \\
+\code{--checklist list.md} & The bring-up checklist as a text file \\
+\code{--json result.json} & The results for other programs \\
+\code{--config pcbsense.toml} & Your own settings are used \\
+\code{--fail-on high} & An error code for findings this severe \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Use It in a Script}
+With \code{--fail-on}, a script or a service such as GitHub Actions can stop when a board gets worse. PCBSense ends with one of these codes:
+\begin{table}[H]
+\begin{tabular}{@{}cL{11.8cm}@{}}
+\toprule
+\hd{Code} & \hd{Meaning} \\
+\midrule
+0 & Finished. Nothing at or above the level you gave \\
+1 & At least one finding at or above that level \\
+2 & It could not run. The reason is on the screen \\
+\bottomrule
+\end{tabular}
+\end{table}
+\notebox{Careful.}{A board that was \emph{not checked} also ends with 0. In a script, read the status in the JSON file as well.}
+
+\section{Update and Remove}
+To get the newest version, go to the folder \code{pcbsense} and type:
+\begin{cmd}
+git pull
+\end{cmd}
+To remove PCBSense, delete the folder.
+
+% ================================================================
+\chapter{If Something Goes Wrong}
+\label{ch:trouble}
+
+\section{Try This First}
+\begin{table}[H]
+\begin{tabular}{@{}cL{12.8cm}@{}}
+\toprule
+\tick & Are you in the folder \code{pcbsense}? \\
+\addlinespace
+\tick & Does the command begin with \code{uv run}? \\
+\addlinespace
+\tick & Does the example work? Type \code{uv run pcbsense check examples/demo.kicad_pcb}. If it does and your board does not, the problem is in the board file \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Needspace{190pt}
+\section{During the Setup}
+\begin{longtable*}{@{}L{4.8cm}L{9.0cm}@{}}
+\toprule
+\hd{Problem} & \hd{What to do} \\
+\midrule
+\endhead
+\code{uv} or \code{git} is not recognised & Close the terminal and open a new one. If it stays, repeat Step 1 \\
+\addlinespace
+\code{winget} is not recognised & Download the programs from \url{https://git-scm.com} and \url{https://docs.astral.sh/uv} \\
+\addlinespace
+\emph{Repository not found} & The project may still be private. Ask the author for access \\
+\addlinespace
+\code{pcbsense} is not recognised & Type \code{uv run} in front of it, inside the folder \\
+\bottomrule
+\end{longtable*}\addtocounter{table}{-1}
+
+\section{With Your Board}
+\begin{longtable*}{@{}L{4.8cm}L{9.0cm}@{}}
+\toprule
+\hd{Problem} & \hd{What to do} \\
+\midrule
+\endhead
+\emph{File not found} & Check the path. If it contains spaces, put it in quotation marks \\
+\addlinespace
+\emph{Older than 6} & Open the board in a newer KiCad, press B and save \\
+\addlinespace
+\emph{Newer than the newest one tested} & A warning. The result can be incomplete. Look for an update of PCBSense \\
+\addlinespace
+\emph{The ground zones are not filled} & Press B in KiCad and save \\
+\addlinespace
+\emph{No fast nets were recognised} & List them in a settings file. See \go{sec:fast}{Section} \\
+\addlinespace
+\emph{No ground net was recognised} & Enter its name under \code{ground}. See \go{ch:settings}{Chapter} \\
+\bottomrule
+\end{longtable*}\addtocounter{table}{-1}
+
+\Needspace{190pt}
+\section{With the Results}
+\begin{longtable*}{@{}L{4.8cm}L{9.0cm}@{}}
+\toprule
+\hd{Problem} & \hd{What to do} \\
+\midrule
+\endhead
+A slow net is reported & Add it to \code{ignore} \\
+\addlinespace
+A fast net is missing & Add it to \code{fast} \\
+\addlinespace
+The gap is not there in KiCad & Refill the zones, save, and check again. If it is still reported, please tell us \\
+\addlinespace
+\emph{Unknown setting} & There is a typing error in the settings file. The message names the word \\
+\bottomrule
+\end{longtable*}\addtocounter{table}{-1}
+
+\section{Getting Help}
+Open an issue at \url{https://github.com/HiteshPranav267/pcbsense/issues}. Add the text of the finding and a picture of the place. Add the board file only if you are allowed to share it.
+
+% ================================================================
+\chapter{Good to Know}
+\label{ch:limits}
+
+\section{What It Can Miss}
+\begin{itemize}
+\item \textbf{Nets it does not know to be fast.} Always look at the list of fast nets.
+\item \textbf{Missing ground vias.} If a signal changes layers, its return current needs a ground via close by. PCBSense does not check this.
+\item \textbf{Loose ground copper.} It does not check that every piece of ground is really connected.
+\item \textbf{Everything else.} Track width, decoupling, heat and impedance are not checked.
+\end{itemize}
+
+\section{How Far to Trust It}
+\begin{itemize}
+\item The length without ground is measured from the copper in the file.
+\item The detour is an estimate from the shape of the gap. It is not a field simulation.
+\item PCBSense was tried on the 13 demo boards that come with KiCad. It reported 20 gaps. In the drawings, copper was really missing at all 20 places, but 3 of them were not worth a change. The same boards were used to tune the program, and nobody has measured them. The full list is in \code{docs/validation.md}.
+\end{itemize}
+
+\section{Your Data}
+PCBSense runs on your own computer. It does not upload your board, and it does not report how you use it. The report contains the name of the board file but not the folder it is in.
+
+\section{Technical Data}
+\begin{table}[H]
+\begin{tabular}{@{}L{4.4cm}L{9.4cm}@{}}
+\toprule
+Version & 0.1.0 \\
+\addlinespace
+Board files & \code{.kicad_pcb} from KiCad 6 to 10. Tried with files saved by KiCad 8, 9 and 10 \\
+\addlinespace
+Needs & Python 3.11 or newer, which uv installs if necessary \\
+\addlinespace
+Largest board tried & 85 MB, 10 copper layers, 22,151 pieces of track. It takes about 20 seconds on a laptop \\
+\addlinespace
+Setup tried on & Windows 11, on 25 December 2026, with Git and uv already in place. The automatic tests also run on Linux. The setup steps for Linux and macOS and the steps inside KiCad follow the documentation of those programs and were not tried \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================================================
+\appendix
+\chapter{Quick Guide}
+\label{ch:quick}
+
+\textbf{In KiCad:} press B, then Ctrl+S.
+
+\textbf{In the folder} \code{pcbsense}\textbf{:}
+\begin{cmd}
+uv run pcbsense info board.kicad_pcb                       # what is in it
+uv run pcbsense check board.kicad_pcb --out report.html    # check it
+start report.html                                          # open it (Windows)
+\end{cmd}
+
+\textbf{With your own settings:}
+\begin{cmd}
+uv run pcbsense check board.kicad_pcb --config pcbsense.toml --out report.html
+\end{cmd}
+
+\textbf{The smallest settings file:}
+\begin{cmd}
+[nets]
+fast = ["USB_*", "*CLK*"]
+\end{cmd}
+
+\textbf{Read the report.} First the status, then the list of fast nets, then the findings.
+
+\textbf{Something wrong?} Look in \go{ch:trouble}{Chapter}.
+
+% ================================================================
+\chapter{Bring-Up Sheet}
+\label{ch:sheet}
+
+For the first time you switch on a new board. Your report contains a list made for your board. This sheet is for everything else. Tick and type here, or print it.
+
+\begin{tabular}{@{}l@{\enspace}l@{\qquad}l@{\enspace}l@{}}
+\hd{Board} & \field{52mm} & \hd{Date} & \field{34mm}
+\end{tabular}
+
+\section{Before Power}
+\begin{tabular}{@{}cL{13.4cm}@{}}
+\tick & No solder bridges, no missing parts \\[4pt]
+\tick & Chips, diodes and electrolytic capacitors are the right way round \\[4pt]
+\tick & Resistance from each power rail to ground is measured and written below. A few ohms or less usually means a short \\
+\end{tabular}
+
+\section{Power Rails}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\hd{Rail} & \hd{To ground (ohm)} & \hd{Expected (V)} & \hd{Measured (V)} \\
+\midrule
+\field{34mm} & \field{28mm} & \field{28mm} & \field{28mm} \\[5pt]
+\field{34mm} & \field{28mm} & \field{28mm} & \field{28mm} \\[5pt]
+\field{34mm} & \field{28mm} & \field{28mm} & \field{28mm} \\[5pt]
+\field{34mm} & \field{28mm} & \field{28mm} & \field{28mm} \\
+\bottomrule
+\end{tabular}
+
+\section{First Power-On}
+\begin{tabular}{@{}cL{13.4cm}@{}}
+\tick & The current limit of the bench supply is just above the current you expect \\[4pt]
+\tick & The current stays below the limit \\[4pt]
+\tick & No part gets hot in the first seconds. Take care, hot parts burn \\[4pt]
+\tick & All rails are measured and written above \\
+\end{tabular}
+
+\section{Fast Signals}
+\begin{tabular}{@{}cL{13.4cm}@{}}
+\tick & The probe has a short ground spring and not the long clip \\[4pt]
+\tick & Each net from the report is measured at the receiving end \\[4pt]
+\tick & Overshoot and ringing after the edges are noted below \\
+\end{tabular}
+
+\vspace{8pt}
+\hd{Notes}\enspace\field{118mm}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.58\textwidth]{figures/checklist.png}
+\caption{The list in the report uses the names of your own rails and findings.}
+\end{figure}
+
+\BackCover
+\end{Form}
+\end{document}

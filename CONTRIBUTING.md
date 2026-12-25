@@ -32,8 +32,22 @@ This is the most useful thing you can do. Please include:
 - **Wording** goes in `checks/ground_gap_text.py`. Write for a second-year student: short sentences,
   and explain a term the first time you use it.
 - **No network access.** PCBSense must never upload a board or send usage data.
-- Do not copy code from GPL projects, and do not commit someone else's board unless its licence
+- PCBSense is under the MIT licence, and so is anything you contribute. Do not copy code from GPL
+  projects, and do not commit someone else's board unless its licence
   allows it.
+
+## Changing the manual
+
+The source is in `docs/manual`. You need LaTeX (MiKTeX or TeX Live). After a change to the report,
+take the screenshots again first:
+
+```
+uv run --with playwright python docs/manual/screenshots.py
+cd docs/manual
+latexmk -pdf PCBSense_User_Manual.tex
+```
+
+Then copy the PDF to `docs/`.
 
 ## Adding a check
 

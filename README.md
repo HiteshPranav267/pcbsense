@@ -33,6 +33,15 @@ KiCad 6 to 10 files are supported.
 | `... --config pcbsense.toml` | Uses your settings |
 | `... --fail-on high` | Exits with code 1 if anything is that severe, for CI |
 
+## The manual
+
+[<img src="docs/manual/cover.png" alt="Cover of the PCBSense manual" width="220">](docs/PCBSense_User_Manual.pdf)
+
+[**PCBSense: Setup and Everyday Use**](docs/PCBSense_User_Manual.pdf) (PDF) goes from an empty
+computer to a repaired board, with screenshots. The contents, the numbers on the pictures and the
+flowchart are clickable, and it ends with a bring-up sheet you can fill in. Download it for that:
+GitHub's preview does not show the form fields.
+
 ## Tell it which nets are fast
 
 Without settings, PCBSense guesses from net names such as `USB_D+` or `SPI_CLK`. A guess never gets
@@ -73,7 +82,7 @@ Run on the 13 demo boards that ship with KiCad:
 These boards were also used to tune the net-name rules, and nobody has measured them on a bench.
 [docs/validation.md](docs/validation.md) has the full list and how the zeros were checked.
 
-**Tested:** 161 automated tests, including 15 small boards whose answers were worked out by hand.
+**Tested:** 162 automated tests, including 15 small boards whose answers were worked out by hand.
 **Not proved:** nothing here is a formal proof. The return-path detour is a geometric estimate, not
 a field simulation.
 
@@ -98,4 +107,4 @@ a field simulation.
 
 ## Licence
 
-Not chosen yet. Until a licence is added, the code is visible but not free to reuse.
+[MIT](LICENSE). You can use, change and share it, as long as you keep the licence text.
