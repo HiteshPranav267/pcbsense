@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# PCBSense output
+report.html
+report.json
+checklist.md
+
+# Early planning reports. Kept locally: they contain known errors (see CLAUDE.md).
+PCBSense_5_Major_Problems.docx
+PCBSense_Differentiators_Report.pdf

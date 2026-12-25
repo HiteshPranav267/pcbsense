@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pcbsense"
+version = "0.1.0"
+description = "An offline KiCad board reviewer that explains what it finds"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["shapely>=2.0"]
+
+[project.scripts]
+pcbsense = "pcbsense.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pcbsense"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
