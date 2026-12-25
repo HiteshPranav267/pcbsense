@@ -43,6 +43,11 @@ def leaf(net: str) -> str:
     return name.replace("{slash}", "/").replace("~{", "").replace("}", "").upper()
 
 
+def display_name(net: str) -> str:
+    """The name as KiCad shows it. Inside the file, "/" within a name is stored as {slash}."""
+    return net.replace("{slash}", "/")
+
+
 def matches(net: str, patterns: Iterable[str]) -> bool:
     """True if a pattern such as "USB_*" fits the full net name or its last part."""
     full, last = net.upper(), leaf(net)
@@ -77,7 +82,7 @@ _SLOW_WORD = re.compile(
     r"^(?:N?EN|ENABLE|OE|N?RE?SE?T|N?RSTN?|N?INT|IRQ|N?DET|DETECT|HPD|CEC|SCL|SDA|LEDS?\d*"
     r"|V(?:CC|DD|BUS|BAT|IN|OUT|REF|TT|SYS|IO)?\d*|PWR|POWER|GND|N?FAULT|N?FLG|N?OC|ID|CC\d?|SEL|N?REQ|N?CLKREQ|N?WAKE|SHIELD|STAT"
     r"|MDIO|MDC|ZQ|[+-]?\d+V\d*|.*VREF.*|PG|PGOOD|N?ACT|ACTIVITY|LINK|SPEED|CFG\d*"
-    r"|HOTPLUG|N?LED\d*|N?CLK(?:EN|SEL|RUN|DET)\d*)$"
+    r"|HOTPLUG|N?LED\d*|N?CLK(?:EN|SEL|RUN|DET|MODE?)\d*|MODE\d*)$"
 )
 _FAST_NAMES: list[tuple[str, re.Pattern[str]]] = [
     ("USB data", re.compile(r"USB.*(?:D[PMN+-]|[TR]X\d?[PN+-]|_[PN]|[+-])\d?$")),

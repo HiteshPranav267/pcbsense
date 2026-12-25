@@ -33,7 +33,7 @@ def test_names_that_look_fast(net):
 @pytest.mark.parametrize("net", [
     "/USB_VBUS", "/USB/LED1", "/USB_DET", "CLK_EN", "PCIE_CLKREQ", "/HDMI_HPD", "/HDMI_SCL",
     "/HDMI_5V", "/ETH_LED1", "/ETH_RST", "ETH_nLED_ACTIVITY", "/HDMI_PI.HOTPLUG", "GND",
-    "DDR_VREF", "/BLOCK", "/RESET", "/SDA", "Net-(D1-K)", "+3V3",
+    "DDR_VREF", "/BLOCK_A", "/CLKMOD0", "/RESET", "/SDA", "Net-(D1-K)", "+3V3",
 ])
 def test_names_that_look_slow(net):
     assert fast(net) == {}

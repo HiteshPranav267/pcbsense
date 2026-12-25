@@ -8,6 +8,7 @@ from html import escape
 from pcbsense import __version__
 from pcbsense.config import Config
 from pcbsense.model import Board, CheckResult, CheckStatus, Finding
+from pcbsense.nets import display_name
 from pcbsense.report.checklist import Section, build_checklist
 from pcbsense.report.drawing import BoardDrawing
 
@@ -51,7 +52,7 @@ th,td{text-align:left;padding:.3rem 1.2rem .3rem 0;border-bottom:1px solid var(-
 SVG_STYLE = """
 svg path{stroke-linecap:round;stroke-linejoin:round}
 .board{fill:var(--board)}.ground{fill:var(--ground)}.power{fill:var(--power)}
-.blocker,.pad{fill:var(--pad)}
+.blocker,.pad{fill:var(--pad)}.pads{fill:var(--slow)}
 .slow,.fast,.gap,.note,.scale{fill:none}
 .slow{stroke:var(--slow)}.fast,.note{stroke:var(--fast)}.gap{stroke:var(--gap)}
 .scale{stroke:var(--ink)}.scale-text{fill:var(--ink);font-family:system-ui,sans-serif}
@@ -88,7 +89,7 @@ def _finding(number: int, finding: Finding, drawing: BoardDrawing) -> str:
     place = finding.layer
     if finding.x is not None and finding.y is not None:
         place += f", x {finding.x:.2f} mm, y {finding.y:.2f} mm"
-    nets = ", ".join([finding.net, *finding.related_nets])
+    nets = ", ".join(display_name(n) for n in (finding.net, *finding.related_nets))
     zoom = drawing.zoom(finding)
     references = " and ".join(finding.reference_layers)
     figure = ""
@@ -134,7 +135,7 @@ def _nets_table(result: CheckResult) -> str:
     if not result.checked_nets:
         return ""
     rows = "".join(
-        f"<tr><td>{escape(net.name)}</td><td>{net.confidence}</td>"
+        f"<tr><td>{escape(display_name(net.name))}</td><td>{net.confidence}</td>"
         f"<td>{escape(net.reason)}</td></tr>"
         for net in result.checked_nets
     )
@@ -163,7 +164,7 @@ def to_html(board: Board, results: list[CheckResult], config: Config) -> str:
     details = "".join(_finding(i, f, drawing) for i, f in enumerate(findings, 1))
     overview = drawing.overview(findings)
     if overview:
-        keys = [("slow", "tracks"), ("fast", "fast tracks")]
+        keys = [("slow", "pads and tracks"), ("fast", "fast tracks")]
         if any(f.rule_id == "GND-GAP" for f in findings):
             keys.append(("gap", "no plane under it"))
         overview = f"<figure>{overview}<figcaption>{_key(*keys)}</figcaption></figure>"

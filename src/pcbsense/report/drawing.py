@@ -72,6 +72,10 @@ class BoardDrawing:
         fast = [ln.simplify(0.02) for t, ln in self._lines if t.net in self.fast]
         parts = [
             _area_path(outline.simplify(0.02), "board"),
+            *(
+                _area_path(pad_shape(p.at, p.size, p.shape, p.angle).simplify(0.03), "pads")
+                for p in self.board.pads if p.layers
+            ),
             _line_path(slow, "slow", thin),
             _line_path(fast, "fast", thin * 2),
         ]

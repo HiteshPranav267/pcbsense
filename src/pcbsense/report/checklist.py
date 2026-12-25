@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from pcbsense.config import Config
 from pcbsense.model import Board, CheckResult, CheckStatus, Severity
-from pcbsense.nets import is_ground, is_power
+from pcbsense.nets import display_name, is_ground, is_power
 
 MOST_RAILS = 10
 
@@ -71,7 +71,9 @@ def build_checklist(board: Board, results: list[CheckResult], config: Config) ->
                 f" near x {finding.x:.1f}, y {finding.y:.1f} mm on {finding.layer}"
                 if finding.x is not None and finding.y is not None else ""
             )
-            signals.items.append(f"Finding {number}, {finding.net}{where}: {finding.bench_test}")
+            signals.items.append(
+                f"Finding {number}, {display_name(finding.net)}{where}: {finding.bench_test}"
+            )
         if result.status is not CheckStatus.CHECKED:
             signals.items.append(
                 f"{result.name}: {result.status.value}. " + " ".join(result.notes)

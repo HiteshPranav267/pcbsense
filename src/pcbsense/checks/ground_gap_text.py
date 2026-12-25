@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from pcbsense.config import GroundGapConfig
 from pcbsense.model import Board
+from pcbsense.nets import display_name
 from pcbsense.physics.signals import knee_frequency_mhz
 
 
@@ -21,7 +22,7 @@ class Cause:
 
 
 def name_list(names: list[str] | tuple[str, ...], most: int = 3) -> str:
-    shown = ", ".join(names[:most])
+    shown = ", ".join(display_name(name) for name in names[:most])
     extra = len(names) - most
     return f"{shown} and {extra} more" if extra > 0 else shown
 
@@ -149,8 +150,8 @@ def gap_test(net: str, rise_time: float | None) -> str:
             f"{knee_frequency_mhz(rise_time):.0f} MHz."
         )
     return (
-        f"Probe {net} at the receiving end with an oscilloscope. Use the short ground spring, "
-        "not the long clip lead, because the clip adds ringing of its own. Look for overshoot "
+        f"Probe {display_name(net)} at the receiving end with an oscilloscope. Use the short "
+        "ground spring, not the long clip lead, because the clip adds ringing of its own. Look for overshoot "
         "and ringing after each edge. If you have a near-field probe, compare the noise over "
         f"the gap with a spot where the plane is solid.{bandwidth}"
     )
