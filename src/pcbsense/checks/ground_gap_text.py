@@ -151,8 +151,8 @@ def gap_test(net: str, rise_time: float | None) -> str:
         )
     return (
         f"Probe {display_name(net)} at the receiving end with an oscilloscope. Use the short "
-        "ground spring, not the long clip lead, because the clip adds ringing of its own. Look for overshoot "
-        "and ringing after each edge. If you have a near-field probe, compare the noise over "
+        "ground spring, not the long clip lead, because the clip adds ringing of its own. "
+        "Look for overshoot and ringing after each edge. If you have a near-field probe, compare the noise over "
         f"the gap with a spot where the plane is solid.{bandwidth}"
     )
 
