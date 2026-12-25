@@ -1,1 +1,101 @@
 # PCBSense
+
+![A finding from the example report: a USB pair crossing a slot in the ground plane](docs/finding.png)
+
+PCBSense reads a finished KiCad board, finds fast signals that cross a gap in their ground plane,
+and explains each one: what is wrong, why it matters, how to fix it, and how to test it on the bench.
+
+KiCad's design rule check tells you whether a board can be made. It won't normally tell you that
+your USB pair runs across a slot in the ground plane. That board passes DRC, comes back from the
+fab, and then misbehaves.
+
+It runs on your computer, needs no KiCad installation, and never uploads anything.
+
+## Try it
+
+You need Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
+
+```
+git clone https://github.com/HiteshPranav267/pcbsense
+cd pcbsense
+uv run pcbsense check examples/demo.kicad_pcb --out report.html
+```
+
+Open `report.html` in a browser. For your own board, first refill zones in KiCad (press B) and save.
+KiCad 6 to 10 files are supported.
+
+| Command | What it does |
+|---|---|
+| `pcbsense info board.kicad_pcb` | Lists layers, nets, tracks, vias and zones |
+| `pcbsense check board.kicad_pcb --out report.html` | Checks the board and writes the report |
+| `... --json report.json` | The same results for other programs |
+| `... --checklist checklist.md` | A checklist for powering the board the first time |
+| `... --config pcbsense.toml` | Uses your settings |
+| `... --fail-on high` | Exits with code 1 if anything is that severe, for CI |
+
+## Tell it which nets are fast
+
+Without settings, PCBSense guesses from net names such as `USB_D+` or `SPI_CLK`. A guess never gets
+high confidence. It is better to say so yourself:
+
+```toml
+[nets]
+fast = ["USB_*", "*CLK*"]
+
+[nets.rise_time_ns]
+"USB_D*" = 0.5
+```
+
+[examples/pcbsense.toml](examples/pcbsense.toml) lists every setting with its default.
+
+## What it reports
+
+| Rule | Meaning |
+|---|---|
+| `GND-GAP` | A fast track crosses a slot, a row of merged clearance holes, a plane split or an empty area |
+| `GND-NONE` | Fast tracks have no ground plane on another layer |
+| `GND-POWER-REF` | Information only: the plane under the track is power, not ground |
+
+If zones are unfilled or no fast net is found, it says "not checked". It does not say "passed".
+
+## Results so far
+
+Run on the 13 demo boards that ship with KiCad:
+
+| | |
+|---|---|
+| Boards with fast nets to check | 10 |
+| Ground gaps reported | 20 |
+| Copper really missing at that spot | 20 of 20, judged from drawings |
+| Of those, not worth acting on | 3 |
+| Findings on the four most complex boards (Jetson Thor, CM5, RoyalBlue54L, Tiny Tapeout) | 0 |
+
+These boards were also used to tune the net-name rules, and nobody has measured them on a bench.
+[docs/validation.md](docs/validation.md) has the full list and how the zeros were checked.
+
+**Tested:** 161 automated tests, including 15 small boards whose answers were worked out by hand.
+**Not proved:** nothing here is a formal proof. The return-path detour is a geometric estimate, not
+a field simulation.
+
+## Known limits
+
+- It checks only for ground gaps. Trace width, decoupling and heat are planned, not done.
+- It works from the track's centre line and treats rounded pads as rectangles.
+- It does not check for missing ground vias where a signal changes layers.
+- It does not check whether every piece of ground copper is really connected.
+- It is an early warning, not a sign-off. Run KiCad's DRC too.
+
+## Lessons from building it
+
+- KiCad 10 stores net names on every track instead of numbers. The two Python parsers we tried
+  crash on it, so PCBSense has its own small reader.
+- "No findings" is only useful if you can show the tool really looked.
+- One limit, on how far the return current must detour, removed the false alarms from via and pin
+  clearances better than any list of special cases.
+
+[docs/notes.md](docs/notes.md) explains the physics and the code from the beginning.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup and how to report a false alarm.
+
+## Licence
+
+Not chosen yet. Until a licence is added, the code is visible but not free to reuse.

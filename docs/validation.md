@@ -1,0 +1,75 @@
+# Results on real boards
+
+Last run: 25 December 2026, PCBSense 0.1.0, default settings, no settings file.
+
+The boards are the demo projects shipped with KiCad 10.0.9
+([source](https://gitlab.com/kicad/code/kicad/-/tree/10.0.9/demos)). They are not copied into
+this repository. KiCad's licence file puts everything in `demos/` under CC BY-SA 4.0. Where a
+board has its own licence file, that one is listed.
+
+## What was found
+
+| Board | Layers | Fast track checked | Ground gaps | No plane | Notes | Licence |
+|---|---|---|---|---|---|---|
+| Jetson Thor baseboard | 10 | 15652 mm, 312 nets | 0 | 0 | 0 | Apache-2.0 |
+| CM5 Minima | 6 | 1256 mm, 38 nets | 0 | 0 | 0 | CERN-OHL-S-2.0 |
+| RoyalBlue54L Feather | 8 | 131 mm, 6 nets | 0 | 0 | 0 | CERN-OHL-P-2.0 |
+| Tiny Tapeout demo | 4 | 594 mm, 10 nets | 0 | 0 | 0 | Apache-2.0 |
+| ColdFire dev kit | 4 | 348 mm, 4 nets | 7 | 0 | 2 | CC BY-SA 4.0 |
+| One Air Max | 4 | 113 mm, 4 nets | 2 | 0 | 0 | CC BY-SA 4.0 |
+| PIC programmer | 2 | 222 mm, 2 nets | 4 | 1 | 0 | CC BY-SA 4.0 |
+| StickHub | 2 | 214 mm, 16 nets | 6 | 0 | 0 | CC BY-NC-SA 4.0 with an exemption |
+| interf_u | 2 | 17 mm, 1 net | 1 | 0 | 0 | CC BY-SA 4.0 |
+| Sonde Xilinx | 2 | 32 mm, 2 nets | 0 | 1 | 0 | CC BY-SA 4.0 |
+| complex_hierarchy, ecc83, multichannel_mixer | 2 | none | not checked | not checked | | CC BY-SA 4.0 |
+
+The last three are audio and analog boards with no net names that look fast. PCBSense reports
+"not checked" for them, not "passed".
+
+## Were the findings right?
+
+Claude (the AI model that wrote most of this code) looked at a drawing of each of the 20 ground
+gaps. Nobody has measured these boards, and no signal-integrity engineer has reviewed the list.
+
+| Judgement | Count | Which |
+|---|---|---|
+| Real gap, worth looking at | 11 | ColdFire 4, PIC 4, interf_u 1, One Air Max 1, StickHub 1 |
+| Real gap, reported as low severity because ground runs beside the track | 6 | StickHub 5, One Air Max 1 |
+| Real gap, but not worth acting on: a short stretch between header pins or vias | 3 | ColdFire |
+| No gap there | 0 | |
+
+"Real gap" means the copper is missing where the report says so. It does not mean the board
+fails. Many of these boards work with slow signals that would not notice.
+
+## Checking the zeros
+
+A tool that finds nothing may simply be broken. For the four boards with no findings:
+
+- A separate script tested points along the fast tracks against the raw zone outlines, without
+  using shapely or PCBSense's copper code (every track, or every tenth on the Jetson board).
+  Between about 92 and 99 % of points on each layer were over ground on the nearest ground plane.
+  The exception is a 1.5 mm hop between two vias on In2 of the Tiny Tapeout board. It is all
+  within 1 mm of those vias, so PCBSense skips it on purpose.
+- With the pad and via escapes removed, no uncovered pieces were left on the CM5, Jetson and
+  Tiny Tapeout boards. So the size limits did not hide anything there.
+
+## Parser check
+
+On all 13 boards, the area of every filled zone matched the area worked out directly from its
+outline. Track ends were also compared with the pads they land on. The net names agreed every
+time except for three pads on the Tiny Tapeout board, which are tiny (0.2 mm) pads that the file
+itself marks as unconnected.
+
+## False alarms fixed on the way
+
+These boards were used while tuning the net-name rules, so they are not an independent test.
+
+- `CLKMOD0` and `CLKMOD1` on the ColdFire board were taken for clocks. They are mode pins.
+- `ETH_nLED_ACTIVITY` and `HDMI_PI.HOTPLUG` on the CM5 board were taken for fast data.
+- `CLKLCA` on interf_u is a clock that was missed at first.
+
+## Still missing
+
+- Boards PCBSense was not tuned on, from student and hobby projects.
+- A measured case: a board with a known gap, and a scope picture before and after the fix.
+- A native KiCad 11 file. The demo files in 11.0.0-rc1 are still in the KiCad 10 format.

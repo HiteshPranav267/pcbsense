@@ -8,7 +8,13 @@ Users: students, hobbyists and small teams. It is an early-warning tool, not sig
 
 ## Status
 
-New project. The folder started with only two planning reports:
+**Version 1 is built (25 December 2026).** Milestones 1 to 5 are done: parser, ground-gap check,
+reports, validation on 13 KiCad demo boards, README and CI. Next: independent boards for
+validation, a licence, then version 2.
+
+The parser is our own: kiutils 1.4.8 and kicadfiles 1.0.5 both crash on KiCad 10 files.
+
+The project started from two planning reports, kept on the local machine and not in git:
 
 - `PCBSense_5_Major_Problems.docx`: physics and detection ideas
 - `PCBSense_Differentiators_Report.pdf`: product ideas
@@ -45,7 +51,7 @@ fab referrals, automatic layout edits. Do not add these or scaffold for them.
 
 ## Tech
 
-- Python 3.10+, `src/` layout, `pytest`, `ruff`, type hints.
+- Python 3.11+ (current shapely needs it), `src/` layout, `pytest`, `ruff`, type hints.
 - `shapely` for geometry. Keep other dependencies few.
 - Parsing: read the S-expression file directly, so KiCad need not be installed.
   Check whether a maintained parser supports current KiCad files before writing one.
