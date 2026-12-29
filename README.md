@@ -11,15 +11,17 @@ fab, and then misbehaves.
 
 It needs no KiCad installation and never uploads anything.
 
-## Try it
+## How to use it
 
-**[Open the live page](https://hiteshpranav267.github.io/pcbsense/)**. Nothing to install. It starts with a practice board
-that has two mistakes and shows you how to find and repair them. Drop your own `.kicad_pcb` file on the page to check it.
-The checker runs inside your browser, so your board is not sent anywhere.
+**Live page: [hiteshpranav267.github.io/pcbsense](https://hiteshpranav267.github.io/pcbsense/)**. Nothing to install. It starts with a practice
+board that has two mistakes and shows you how to find and repair them.
 
-- **Send a signal** and watch its return current walk around the gap.
-- **Try a repair** before you touch KiCad: take a track out of the ground copper, or change the clearance.
-- **Tick the fast nets** and the board is checked again at once.
+1. Press **Send a signal** and watch its return current walk around the gap.
+2. Open **Try a repair**: take a track out of the ground copper, or change the clearance, before you touch KiCad.
+3. Press **Open your board**, or drop your own `.kicad_pcb` file on the page. The checker runs inside your browser,
+   so your board is not sent anywhere.
+4. Under **Fast nets**, tick your fast signals. The board is checked again at once.
+5. Press **Save report** to keep the result.
 
 ### On your own computer
 
