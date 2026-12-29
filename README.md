@@ -2,8 +2,9 @@
 
 ![A signal crosses a slot in the ground copper while its return current walks around it](docs/page.png)
 
-PCBSense reads a finished KiCad board and finds two kinds of mistakes: fast signals that cross a gap in
-their ground plane, and supply tracks that are too thin for their current. It explains each one: what is
+PCBSense reads a finished KiCad board and finds three kinds of mistakes: fast signals that cross a gap in
+their ground plane, supply tracks that are too thin for their current, and chips without a capacitor close to
+their supply pins. It explains each one: what is
 wrong, why it matters, how to fix it, and how to test it on the bench.
 
 KiCad's design rule check tells you whether a board can be made. It won't normally tell you that
@@ -97,6 +98,15 @@ Try it: `uv run pcbsense check examples/demo-power.kicad_pcb --config examples/d
 It solves the copper as a network of resistors, so a thin branch is only judged by its own current, and two
 tracks side by side share theirs.
 
+## Capacitors at the supply pins
+
+Every chip needs a small capacitor right next to its supply pins. This check needs no settings. KiCad writes into the
+board file which pins are supply pins, if the board was made from a schematic.
+
+PCBSense follows the copper from each supply pin to the nearest capacitor. The length of the track counts, not the
+distance through the air, because the track is what has the inductance. A millimetre of copper area counts as a tenth of
+a millimetre of track. The practice board for currents has such a mistake too.
+
 ## What it reports
 
 | Rule | Meaning |
@@ -106,8 +116,10 @@ tracks side by side share theirs.
 | `GND-POWER-REF` | Information only: the plane under the track is power, not ground |
 | `PWR-WIDTH` | A supply track is narrower than IPC-2221 asks for at its current (10 °C warmer, unless you change it) |
 | `PWR-DROP` | More than 3 % of the supply voltage is lost on the way to a part |
+| `CAP-NONE` | A supply pin has no capacitor to ground, or only large ones that react too slowly |
+| `CAP-FAR` | There is more than 6 mm of track between a supply pin and the nearest useful capacitor |
 
-If zones are unfilled, no fast net is found or no current is given, it says "not checked". It does not say "passed".
+If zones are unfilled, no fast net is found, no current is given or no supply pin is marked, it says "not checked". It does not say "passed".
 
 ## Results so far
 
@@ -128,13 +140,24 @@ For the supply tracks there is no such list, because the real currents of these 
 checked is the resistor network: on 1021 nets of the same 13 boards, it joins exactly the pins that a second,
 separate method joins.
 
-**Tested:** 308 automated tests, including 26 small boards whose answers were worked out by hand.
+The capacitor check looked at 206 supply pins on 12 of the boards:
+
+| | |
+|---|---|
+| Findings | 21, on 7 boards |
+| The file or the drawing agrees with the finding | 21 of 21 |
+| Of those, probably harmless | 7 |
+| Supply pins that passed | 179, all with a capacitor within 5.2 mm in a straight line |
+
+**Tested:** 376 automated tests, including 39 small boards whose answers were worked out by hand.
 **Not proved:** nothing here is a formal proof. The return-path detour is a geometric estimate, not
 a field simulation. IPC-2221 is a fit to measurements of single tracks. A plane close by makes a track cooler than it says.
 
 ## Known limits
 
-- It checks ground gaps and supply tracks. Decoupling and the heat of parts are planned, not done.
+- It checks ground gaps, supply tracks and capacitors. The heat of parts is planned, not done.
+- The capacitor check does not know how many capacitors a chip needs or which values. It does not check the way from the
+  capacitor to ground. Its measured way can be up to about 1.3 mm short, because copper inside pads and vias is not counted.
 - The supply check covers the way to the part. The loss on the way back through ground comes on top. The current in
   vias is not judged, and the narrow places of a zone count for the voltage but not for the heat.
 - If a chip has several supply pins, they are assumed to share its current equally.

@@ -156,3 +156,47 @@ high number is over the limit, the finding says "may".
 
 **What it does not know.** The way back through ground, the current limit of vias, and how a chip shares its current
 between its pins (equal parts are assumed). Nobody has measured these results on a real board.
+
+## 9. Capacitors at supply pins
+
+**The question.** A chip does not take its current evenly. At every switching edge it wants a little more, within a few
+nanoseconds. Who delivers it? The regulator is far away, and the track to it is a small inductor. An inductor resists a
+quick change of current. So a small capacitor sits next to the pin and delivers the first burst. That is **decoupling**.
+
+**Worked example.** The voltage lost across an inductor is V = L x dI/dt.
+
+1. A 0.25 mm wide track, 1.6 mm above the ground plane, has about 0.2 x ln(8 x 1.6 / 0.25) = 0.79 nH per millimetre.
+2. With 15 mm of it between pin and capacitor, L = 12 nH.
+3. The chip wants 100 mA more within 2 ns: V = 12 nH x 0.1 A / 2 ns = 0.6 V. A 3.3 V chip will not like that.
+4. With 3 mm it is 0.12 V.
+
+With ground only 0.1 mm below, as on many 4-layer boards, it is about a third. So the report gives a range.
+
+**Where the 6 mm come from.** Microchip's layout guide for its controllers: "no greater than 0.25 inch (6 mm)"
+([source](https://onlinedocs.microchip.com/oxy/GUID-1D0144A3-6E9C-49D4-850F-2F7000F00CDF-en-US-8/GUID-71E742B2-6F76-4E03-8CBC-F4DB94ED0311.html)).
+It is a rule of thumb, not a law. A slow op amp can live with more.
+
+**Along the copper, not through the air.** On a real board a pin was 1.8 mm from its capacitor, but the track went around
+another part and was 7.1 mm long. So `paths.py` looks for the shortest way through the copper with **Dijkstra's
+algorithm**: start at the pin, always go on from the joint that is nearest so far, and stop at the first capacitor.
+It uses the same joints as the resistor network of section 8, with lengths instead of ohms.
+
+**Why a copper area counts a tenth.** Current spreads out in it, so its inductance is much lower. By the usual formulas a
+millimetre there is between 1/4 and 1/100 of a millimetre of track, depending on its width and on how close ground is
+([Altium has an example](https://resources.altium.com/p/when-does-decoupling-capacitor-location-matter-pcb)). One tenth
+lies between them. It is a choice, not a measurement.
+
+**Which pins, which capacitors.**
+
+- Supply pins come from the schematic symbol ("power input"). If the file only has pin names such as VCC, they are used
+  for U and IC parts, with less confidence.
+- A capacitor counts if it is fitted, sits between this net and ground, and has 10 nF to 22 µF. If its value cannot be
+  read, it gets the benefit of the doubt.
+- One finding for each chip and net, not one for each pin.
+
+**What went wrong first.** "Ground" was only GND. A battery chip has its own ground, BAT-, and its capacitor goes there.
+Now a pin named VSS or GND decides what ground is for that chip. But an op amp between +12 V and -12 V has a VSS pin that
+really is a supply. If the net's name starts with a minus sign, it counts as one.
+
+**What it does not know.** How many capacitors the chip wants, the way from the capacitor to ground, and copper inside
+pads, which is counted as no length.

@@ -19,7 +19,11 @@ repairs on a copy of the board (`app/whatif.py`), and re-checks when KiCad saves
 gives per part (`[power.rails]` or the Currents tab). `network.py` solves the copper of a net as resistors. Without
 currents it says "not checked".
 
-Next, one at a time, each after Hitesh's go-ahead: decoupling distance, 3D view, part limits entered by the user, heat
+**Capacitor check (29 December 2026, version 2 part 2).** `checks/decoupling.py` follows the copper from every supply pin
+to the nearest useful capacitor (`paths.py`, Dijkstra) and compares it with 6 mm of track. Pin kinds come from the
+schematic. Without them it says "not checked". 21 findings on the 13 boards, see `docs/validation.md`.
+
+Next, one at a time, each after Hitesh's go-ahead: 3D view, part limits entered by the user, heat
 estimate, Gerber input. Independent boards for validation are still missing.
 
 The parser is our own: kiutils 1.4.8 and kicadfiles 1.0.5 both crash on KiCad 10 files.

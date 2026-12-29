@@ -86,6 +86,60 @@ What could be checked is whether the copper is joined up correctly, because the 
   that are not power. **They agree on all 1021.** An earlier version differed on 5, which is how two mistakes were found.
 - Slanted strips of zone copper, at four angles and two widths, come out within 0.3 % of length over width.
 - With test currents, the largest supply nets (up to about 68,000 resistors) are worked out in 2 to 6 seconds on a
-  laptop, and the Jetson board as a whole takes about 22 seconds in the browser.
+  laptop. Opening the Jetson board in the browser took 22 seconds in one run and 41 in a later one on the same laptop.
 
 Not done: a comparison with a commercial solver, and a measurement on a real board.
+
+## Capacitors at supply pins (29 December 2026)
+
+Default settings, same 13 boards. 206 supply pins of 118 chips were looked at. ecc83 was not checked, because its file
+does not say which pins are supply pins.
+
+| Board | Supply pins | No useful capacitor | Capacitor far away |
+|---|---|---|---|
+| Jetson Thor baseboard | 83 | 0 | 1 |
+| ColdFire dev kit | 29 | 0 | 1 |
+| One Air Max | 16 | 1 | 1 |
+| CM5 Minima (partly checked: one supply comes through a 0 ohm resistor) | 15 | 0 | 0 |
+| RoyalBlue54L Feather | 13 | 0 | 0 |
+| StickHub | 12 | 0 | 0 |
+| interf_u | 11 | 6 | 0 |
+| Tiny Tapeout demo | 10 | 0 | 0 |
+| complex_hierarchy | 5 | 3 | 2 |
+| multichannel_mixer | 5 | 0 | 0 |
+| PIC programmer | 5 | 2 | 3 |
+| Sonde Xilinx | 2 | 0 | 1 |
+
+**Were they right?** Claude judged them, as with the ground gaps. No engineer has reviewed the list and nobody has
+measured these boards.
+
+| Judgement | Count | Which |
+|---|---|---|
+| True and worth a look | 14 | interf_u 6 and PIC programmer 2 (logic chips and a regulator with 47 or 100 µF only), PIC programmer 3 and Sonde Xilinx 1 (19 to 50 mm of track), One Air Max 2 (both inputs of a power switch) |
+| True, but probably harmless | 7 | complex_hierarchy 5 (four on slow LM358 op amps, one on a charge pump with 47 µF), ColdFire 1 (7.1 mm, just over the limit), Jetson 1 (a level shifter, 9.8 mm) |
+| Not true | 0 | |
+
+"True" means the copper and the parts are as the report says. It does not mean that the board fails.
+
+**How this was checked**
+
+- For the 12 "no useful capacitor" findings, a separate script read the text of the board file without PCBSense's
+  parser and listed every capacitor on that net. It found the same: none on One Air Max's +5VUSB, and only 47 or 100 µF on
+  the others.
+- For the 9 "far away" findings, seven pins have no useful capacitor within 8 mm even in a straight line. The other two
+  (ColdFire, Jetson) are 1.8 and 3.5 mm away in a straight line, and the drawings show the track going around other parts.
+- For the pins that passed, the straight-line distance to a capacitor on the same net was measured. All 179 have one
+  within 5.2 mm. So no pin passed only because copper areas count a tenth.
+- The measured way was compared with the straight line for all 188 pins. On 23 pins it is more than 0.3 mm shorter, by up to 1.3 mm, which
+  cannot be right for real copper. The reason is that copper inside pads and vias, and where two tracks overlap, counts
+  as no length. A way of 7 mm can therefore pass as 6.
+
+**False alarms fixed on the way.** The rules were changed after looking at these boards, so this is not an independent
+test.
+
+- One Air Max has a battery chip whose ground is `BAT-`. Its capacitor goes there and not to `GND`.
+- On the CM5 board, a supply comes through a 0 ohm resistor with the capacitors on the other side. That is now a "not
+  checked" note.
+
+**Speed.** The check takes up to 1.8 seconds per board on a laptop. In the browser it added about 4 seconds to the Jetson
+board: 45 instead of 41 seconds, measured one after the other.

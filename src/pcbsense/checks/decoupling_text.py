@@ -134,7 +134,7 @@ def far_what(f: Far) -> str:
         dips = [voltage_dip_v(nh, STEP_AMPS, STEP_NS) for nh in (low, high)]
         words += (
             f"That track has roughly {low:.0f} to {high:.0f} nH of inductance. If a chip suddenly "
-            f"needs 100 mA more within 2 ns, for example, its supply dips by {dips[0]:.1f} to "
+            f"needs 100 mA more within 2 ns, for example, its supply can dip by {dips[0]:.1f} to "
             f"{dips[1]:.1f} V."
         )
     return words

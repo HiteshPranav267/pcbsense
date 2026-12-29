@@ -56,7 +56,7 @@ You only forgot a command & \go{ch:quick}{Appendix} \\
 Thank you for using PCBSense. This book shows you how to set it up, how to check a board, and what to do with the result. You do not need to know how the program works inside.
 
 \section{What PCBSense Does}
-You give PCBSense a finished KiCad board. It finds the fast signals and looks at the ground copper under them. It also works out whether your supply tracks are wide enough, if you say how much current flows. For every problem, it tells you \textbf{what is wrong, why it matters, how to fix it, and how to test it} once the board is built.
+You give PCBSense a finished KiCad board. It finds the fast signals and looks at the ground copper under them. It also works out whether your supply tracks are wide enough, if you say how much current flows, and whether every chip has a capacitor close to its supply pins. For every problem, it tells you \textbf{what is wrong, why it matters, how to fix it, and how to test it} once the board is built.
 
 \begin{figure}[H]
 \centering
@@ -112,7 +112,7 @@ A large loop makes the signal ring, picks up noise and radiates. KiCad's own des
 \end{itemize}
 
 \section{What It Does Not Do}
-\notebox{Important.}{PCBSense is an early warning and not a sign-off. It looks for ground gaps and thin supply tracks only. It does not check decoupling, the heat of parts or whether your circuit works. Run KiCad's design rule check as well.}
+\notebox{Important.}{PCBSense is an early warning and not a sign-off. It looks for ground gaps, thin supply tracks and missing capacitors only. It does not check the heat of parts or whether your circuit works. Run KiCad's design rule check as well.}
 
 \Needspace{230pt}
 \section{Words Used in This Book}
@@ -130,6 +130,7 @@ Slot & A long, narrow gap in a plane \\
 Clearance & The empty ring that KiCad leaves around a pad or via \\
 Supply net & The copper that brings power to the parts, such as \code{+5V} \\
 Voltage drop & The voltage that is lost in a track, because the track is a small resistor \\
+Decoupling capacitor & A small capacitor next to a supply pin. It delivers the short bursts of current that the chip needs \\
 Via & A small plated hole that connects copper layers \\
 Finding & One problem in the report \\
 Terminal & A window in which you type commands. On Windows it is called PowerShell \\
@@ -232,12 +233,12 @@ demo.kicad_pcb
   Saved by:   pcbsense_tests 10.0 (format 20260206)
   Thickness:  1.6 mm
   Nets:       14
-  Tracks:     39 pieces, 0 of them arcs
-  Vias:       9
-  Footprints: 13 with 69 pads
+  Tracks:     40 pieces, 0 of them arcs
+  Vias:       10
+  Footprints: 14 with 71 pads
 
   Copper layers, top to bottom:
-    F.Cu         37 track pieces   filled zones: none
+    F.Cu         38 track pieces   filled zones: none
     B.Cu          2 track pieces   filled zones: GND
 
   Zones:      1, 0 of them without any fill
@@ -351,6 +352,21 @@ A thin supply track gets hot, and the chip at its end gets too little voltage. P
 \end{enumerate}
 Under the list you see how much voltage each part loses. Tracks with a problem turn red. Press \emph{Try a wider track} and move the slider until the problem is gone. PCBSense also says if the wider track comes too close to another one.
 
+\Needspace{330pt}
+\section{Look at the Capacitors}
+\label{sec:caps}
+A chip needs short bursts of current that a long track is too slow for. A small capacitor right next to the supply pin delivers them. PCBSense follows the copper from every supply pin to the nearest one, and you do not have to enter anything.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\textwidth]{figures/page_capacitor.png}
+\caption{Problem 4 on the practice board for currents. The capacitor for the radio U2 sits next to the regulator, 64.5 mm away.}
+\end{figure}
+
+The red line is the way through the copper. This page cannot move a part. Move the capacitor in KiCad, save, and check the board again.
+
+\notebox{Not checked?}{PCBSense has to know which pins are supply pins. KiCad writes this into the board if it was made from a schematic. If it is missing, use \emph{Tools > Update PCB from Schematic} (F8) in the PCB Editor, and save.}
+
 \section{Keep It Open While You Work}
 Start the page with the name of your board:
 \begin{cmd}
@@ -377,6 +393,8 @@ demo.kicad_pcb
      F.Cu at (18.0, 31.0): 0.9 mm of track without a plane, return path detour roughly 10 mm
   Supply tracks: not checked. No currents were given.
     List them under [power.rails] in a settings file. See examples/pcbsense.toml.
+  Capacitors at supply pins: checked. Checked 3 supply pins of 3 chips.
+  No findings.
 Wrote report.html
 \end{out}
 The terminal shows the short version. The full report is in the file \code{report.html}. Open it with a double click, or type \code{start report.html} on Windows.
@@ -385,12 +403,12 @@ The terminal shows the short version. The full report is in the file \code{repor
 \begin{figure}[H]
 \centering
 \begin{shot}{top}{0.86}{figures/report_top.png}
-\pinleft[0.015]{1}{0.946}
-\pinleft[0.015]{2}{0.872}
-\pinright[0.70]{3}{0.824}
-\pinleft[0.015]{4}{0.788}
-\pinat{5}{0.50,0.503}{0.573,0.447}
-\pinleft[0.015]{6}{0.029}
+\pinleft[0.015]{1}{0.964}
+\pinleft[0.015]{2}{0.878}
+\pinright[0.70]{3}{0.830}
+\pinleft[0.015]{4}{0.796}
+\pinat{5}{0.50,0.476}{0.573,0.420}
+\pinleft[0.015]{6}{0.027}
 \end{shot}
 \caption{The top of the report for the example board.}
 \end{figure}
@@ -467,12 +485,14 @@ demo-fixed.kicad_pcb
   No findings.
   Supply tracks: not checked. No currents were given.
     List them under [power.rails] in a settings file. See examples/pcbsense.toml.
+  Capacitors at supply pins: checked. Checked 3 supply pins of 3 chips.
+  No findings.
 Wrote fixed.html
 \end{out}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.80\textwidth]{figures/report_fixed.png}
+\includegraphics[width=0.68\textwidth]{figures/report_fixed.png}
 \caption{The report for the repaired board.}
 \end{figure}
 
@@ -541,17 +561,17 @@ If you only want to know what to do next, go straight to \go{sec:decide}{Section
 
 \section{Severity and Confidence}
 \label{sec:levels}
-\textbf{Severity} says how big the gap is.
+\textbf{Severity} says how serious the problem is.
 \begin{table}[H]
 \begin{tabular}{@{}L{2.4cm}L{11.4cm}@{}}
 \toprule
 \hd{Severity} & \hd{Meaning} \\
 \midrule
-High & The detour, or the length without ground, is 10 mm or more. Also used if the board has no ground plane at all \\
+High & The detour, or the length without ground, is 10 mm or more. Also used if the board has no ground plane at all, or a supply pin has no capacitor at all \\
 \addlinespace
-Medium & A smaller gap that is still worth repairing \\
+Medium & A smaller gap that is still worth repairing. Also a capacitor more than 12 mm of track away, or only capacitors that are too large \\
 \addlinespace
-Low & Ground copper runs right beside the track and helps, or the rise time you entered is slow enough \\
+Low & Ground copper runs right beside the track and helps, or the rise time you entered is slow enough. Also a capacitor that is only a little too far away \\
 \addlinespace
 Info & A remark. Usually there is nothing to do \\
 \bottomrule
@@ -565,9 +585,9 @@ Info & A remark. Usually there is nothing to do \\
 \toprule
 \hd{Confidence} & \hd{Meaning} \\
 \midrule
-High & You listed the net as fast \\
+High & You listed the net as fast, or the schematic marks the pin as a supply pin \\
 \addlinespace
-Medium & The name of the net looks fast \\
+Medium & The name of the net looks fast, or the name of the pin looks like a supply. Findings about supply tracks are never higher \\
 \addlinespace
 Low & The name only looks like one half of a pair \\
 \bottomrule
@@ -577,7 +597,7 @@ Confidence is one step lower if ground copper runs beside the track.
 
 \section{What Should I Do with This Finding?}
 \label{sec:decide}
-Start at the top. The blue boxes can be clicked.
+Start at the top. For a finding about a supply track or a capacitor, start at the second question. The blue boxes can be clicked.
 
 \begin{figure}[H]
 \centering
@@ -615,6 +635,10 @@ Start at the top. The blue boxes can be clicked.
 \code{PWR-WIDTH} & A supply track is too thin for its current and gets warm \\
 \addlinespace
 \code{PWR-DROP} & Too much voltage is lost on the way to a part \\
+\addlinespace
+\code{CAP-NONE} & A supply pin has no capacitor to ground, or only large ones that react too slowly \\
+\addlinespace
+\code{CAP-FAR} & There is too much track between a supply pin and its nearest capacitor \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -640,6 +664,10 @@ No ground plane & Fill one whole layer with ground, and keep other tracks off it
 A supply track is too thin & Make it as wide as the report says, or use a copper zone. Run DRC afterwards \\
 \addlinespace
 A part gets too little voltage & Make the thin piece wider or the way shorter. Several vias side by side help where the supply changes layers \\
+\addlinespace
+A chip has no small capacitor & Add 100 nF, ceramic, between the supply pin and ground, right next to the pin. The data sheet says if it wants more \\
+\addlinespace
+The nearest capacitor is far away & Move it next to the pin, or add one there. Use a short, wide track and a ground via of its own \\
 \bottomrule
 \end{longtable*}\addtocounter{table}{-1}
 
@@ -660,9 +688,9 @@ A part gets too little voltage & Make the thin piece wider or the way shorter. S
 \midrule
 Checked & Read the findings \\
 \addlinespace
-Partly checked & Some zones are empty or out of date. Press B in KiCad, save, and run it again \\
+Partly checked & Read the note. Often some zones are empty or out of date: press B in KiCad, save, and run it again \\
 \addlinespace
-Not checked & Read the reason. Either the zones are not filled, or no fast net or no ground net was found, or you gave no currents \\
+Not checked & Read the reason. Either the zones are not filled, or no fast net or no ground net was found, or you gave no currents, or the file does not say which pins are supply pins \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -731,6 +759,22 @@ volts = 3.3                        # only if the name does not say it
 \code{max_drop_percent} & 3 & Share of the voltage that may be lost \\
 \code{copper_um} & 35 & Copper thickness in µm, if the board file does not say it \\
 \code{short_neck_mm} & 3 & A thin piece this short is left out \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Needspace{200pt}
+\section{Capacitors}
+\begin{table}[H]
+\begin{tabular}{@{}L{5.0cm}cL{6.8cm}@{}}
+\toprule
+\hd{Setting in [decoupling]} & \hd{Normal} & \hd{Meaning} \\
+\midrule
+\code{max_track_mm} & 6 & The most track between a supply pin and its capacitor \\
+\code{zone_factor} & 0.1 & A millimetre of copper area counts as this much track \\
+\code{min_nf} & 10 & Smaller capacitors do not count, in nF \\
+\code{max_uf} & 22 & Larger capacitors do not count, in µF \\
+\code{ignore} & none & Parts that need no capacitor, such as \code{["U7"]} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -898,7 +942,8 @@ Open an issue at \url{https://github.com/HiteshPranav267/pcbsense/issues}. Add t
 \item \textbf{Missing ground vias.} If a signal changes layers, its return current needs a ground via close by. PCBSense does not check this.
 \item \textbf{Loose ground copper.} It does not check that every piece of ground is really connected.
 \item \textbf{Supply tracks without a current.} Only the nets under \emph{Currents} are checked. The loss on the way back through ground comes on top, and the current in vias is not judged.
-\item \textbf{Everything else.} Decoupling, the heat of parts and impedance are not checked.
+\item \textbf{How many capacitors a chip needs.} It only looks for the nearest one. It does not check the way from the capacitor to ground.
+\item \textbf{Everything else.} The heat of parts and impedance are not checked.
 \end{itemize}
 
 \section{How Far to Trust It}
@@ -907,6 +952,7 @@ Open an issue at \url{https://github.com/HiteshPranav267/pcbsense/issues}. Add t
 \item The detour is an estimate from the shape of the gap. It is not a field simulation.
 \item PCBSense was tried on the 13 demo boards that come with KiCad. It reported 20 gaps. In the drawings, copper was really missing at all 20 places, but 3 of them were not worth a change. The same boards were used to tune the program, and nobody has measured them. The full list is in \code{docs/validation.md}.
 \item The temperature of a track comes from the formula in IPC-2221. It is made for a single long track, so a plane close by makes yours cooler. The voltage drop is a range: a cool board, and a warm one with thinner copper. Neither has been measured on a real board.
+\item On the same 13 boards, it looked at 206 supply pins and reported 21 problems with capacitors. All of them are there, but 7 are probably harmless, for example at slow op amps. The limit of 6 mm is a rule of thumb from the layout guide of a chip maker.
 \end{itemize}
 
 \section{Your Data}
@@ -922,7 +968,7 @@ Board files & \code{.kicad_pcb} from KiCad 6 to 10. Tried with files saved by Ki
 \addlinespace
 Needs & Python 3.11 or newer, which uv installs if necessary \\
 \addlinespace
-Largest board tried & 85 MB, 10 copper layers, 22,151 pieces of track. It takes about 20 seconds on a laptop \\
+Largest board tried & 85 MB, 10 copper layers, 22,151 pieces of track. It takes about 25 seconds on a laptop \\
 \addlinespace
 Setup tried on & Windows 11, on 25 December 2026, with Git and uv already in place. The automatic tests also run on Linux. The setup steps for Linux and macOS and the steps inside KiCad follow the documentation of those programs and were not tried \\
 \bottomrule
