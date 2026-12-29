@@ -52,7 +52,8 @@ def interactive_page(page: Page) -> None:
     for name, place in marks.items():  # the places for the numbers in the manual
         b = page.locator(place).first.bounding_box()
         left, right = b["x"] / 1180, (b["x"] + b["width"]) / 1180
-        print(f"  {name}: x {left:.3f} to {right:.3f}, y {1 - (b['y'] + b['height'] / 2) / 790:.3f}")
+        middle = 1 - (b["y"] + b["height"] / 2) / 790
+        print(f"  {name}: x {left:.3f} to {right:.3f}, y {middle:.3f}")
     page.click("#send")
     page.wait_for_timeout(1900)
     stage = page.locator("#stage")
