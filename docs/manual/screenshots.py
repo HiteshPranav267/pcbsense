@@ -8,11 +8,14 @@ It uses the Microsoft Edge that comes with Windows, so no browser has to be down
 from __future__ import annotations
 
 import tempfile
+import threading
 from pathlib import Path
 
 from playwright.sync_api import Page, sync_playwright
 
+from pcbsense.app.server import make_server
 from pcbsense.cli import main
+from pcbsense.config import Config
 
 ROOT = Path(__file__).parents[2]
 FIGURES = Path(__file__).parent / "figures"
@@ -31,6 +34,37 @@ def crop(page: Page, name: str, first: str, last: str, pad: int = 14) -> None:
         clip={"x": 0, "y": y, "width": WIDTH, "height": height},
     )
     print(f"{name}: {WIDTH} x {height:.0f}")
+
+
+def interactive_page(page: Page) -> None:
+    """The interactive page: at the start, while a signal runs, and with a repair."""
+    server = make_server(Config())
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    page.set_viewport_size({"width": 1180, "height": 790})
+    page.goto(f"http://127.0.0.1:{server.server_address[1]}/")
+    page.wait_for_selector("html[data-ready]")
+    page.wait_for_timeout(600)
+    page.screenshot(path=FIGURES / "page_start.png")
+    marks = {
+        "open": "#open", "tour": "#guide h2", "layer": "#where", "marker": ".mark circle",
+        "result": "#verdict", "tabs": "[role=tablist]", "send": "#send", "key": "#key",
+    }
+    for name, place in marks.items():  # the places for the numbers in the manual
+        b = page.locator(place).first.bounding_box()
+        left, right = b["x"] / 1180, (b["x"] + b["width"]) / 1180
+        print(f"  {name}: x {left:.3f} to {right:.3f}, y {1 - (b['y'] + b['height'] / 2) / 790:.3f}")
+    page.click("#send")
+    page.wait_for_timeout(1900)
+    stage = page.locator("#stage")
+    stage.screenshot(path=FIGURES / "page_signal.png")
+    page.locator("#guide h2", has_text="Open the problem").wait_for(timeout=20000)
+    page.click(".mark")
+    page.click("#problems .actions button:has-text('Try a repair')")
+    page.click("#repair .strong")
+    page.locator("#verdict", has_text="With your repair").wait_for()
+    page.wait_for_timeout(600)
+    page.screenshot(path=FIGURES / "page_repair.png")
+    server.shutdown()
 
 
 def run() -> None:
@@ -59,6 +93,7 @@ def run() -> None:
 
         report(ROOT / "tests" / "boards" / "unfilled_zone.kicad_pcb")
         crop(page, "not_checked", "h1", ".notice")
+        interactive_page(page)
         browser.close()
 
 

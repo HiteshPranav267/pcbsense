@@ -49,6 +49,16 @@ latexmk -pdf PCBSense_User_Manual.tex
 
 Then copy the PDF to `docs/`.
 
+## Changing the interactive page
+
+The page is in `src/pcbsense/app/web` (plain JavaScript, no build step). `session.py` answers it, `whatif.py` tries repairs.
+`uv run pcbsense open` serves it. The web version is the same page with Python in the browser:
+
+```
+uv run python scripts/build_page.py
+uv run python -m http.server -d _site
+```
+
 ## Adding a check
 
 A check is a function that takes a `Board` and a `Config` and returns a `CheckResult`. Put it in its

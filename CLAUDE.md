@@ -9,7 +9,13 @@ Users: students, hobbyists and small teams. It is an early-warning tool, not sig
 ## Status
 
 **Version 1 is built (25 December 2026).** Milestones 1 to 5 are done: parser, ground-gap check,
-reports, validation on 13 KiCad demo boards, README and CI. Next: independent boards for
+reports, validation on 13 KiCad demo boards, README and CI.
+
+**Interactive page (29 December 2026).** `pcbsense open` serves it locally, and `scripts/build_page.py` builds the same
+page for GitHub Pages with Python in the browser (Pyodide, copied into the site). It draws the return current, tries
+repairs on a copy of the board (`app/whatif.py`), and re-checks when KiCad saves. The board file is never written.
+
+Next: independent boards for
 validation, then version 2.
 
 The parser is our own: kiutils 1.4.8 and kicadfiles 1.0.5 both crash on KiCad 10 files.

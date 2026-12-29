@@ -97,3 +97,18 @@ long slot, and then the detour really is long, so it is reported.
 - It does not check for a ground via next to a signal via where a signal changes layers.
 - The detour is a geometric estimate, not a field simulation. Real current spreads out.
 - Rounded and custom pads are treated as rectangles.
+
+## 7. The interactive page
+
+- **One session, two ways in.** `session.py` holds the open board and answers four questions: open, check, report,
+  settings. On your computer a small server passes the questions on. On the web, the same Python code runs in the browser.
+- **The way back.** The hole is cut along the track, as in the check. The page then draws the shape a tight string takes
+  around the shorter side. It is a sketch. The number still comes from the check.
+- **Trying a repair.** Freed area = the old track (or pads) grown by the clearance. New copper = freed area − everything
+  that must be kept clear, and strips thinner than the zone's minimum width are removed.
+  **Test:** refilling every test board with its own clearance must change no finding. Both repairs on the demo board must
+  give the same answer as the board that was really repaired.
+- **Worked example.** Header pads of 1.7 mm stand 2.54 mm apart, so 0.84 mm is free. Copper must be at least 0.25 mm
+  wide. It fits while the clearance is at most (0.84 − 0.25) / 2 = 0.295 mm.
+- **Why the server needs a secret.** Any web page you visit can send requests to your own computer. So the server
+  listens on 127.0.0.1 only, checks the host name, and wants a random key that only our page was given.

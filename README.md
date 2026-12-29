@@ -1,6 +1,6 @@
 # PCBSense
 
-![A finding from the example report: a USB pair crossing a slot in the ground plane](docs/finding.png)
+![A signal crosses a slot in the ground copper while its return current walks around it](docs/page.png)
 
 PCBSense reads a finished KiCad board, finds fast signals that cross a gap in their ground plane,
 and explains each one: what is wrong, why it matters, how to fix it, and how to test it on the bench.
@@ -9,23 +9,37 @@ KiCad's design rule check tells you whether a board can be made. It won't normal
 your USB pair runs across a slot in the ground plane. That board passes DRC, comes back from the
 fab, and then misbehaves.
 
-It runs on your computer, needs no KiCad installation, and never uploads anything.
+It needs no KiCad installation and never uploads anything.
 
 ## Try it
+
+**[Open the live page](https://hiteshpranav267.github.io/pcbsense/)**. Nothing to install. It starts with a practice board
+that has two mistakes and shows you how to find and repair them. Drop your own `.kicad_pcb` file on the page to check it.
+The checker runs inside your browser, so your board is not sent anywhere.
+
+- **Send a signal** and watch its return current walk around the gap.
+- **Try a repair** before you touch KiCad: take a track out of the ground copper, or change the clearance.
+- **Tick the fast nets** and the board is checked again at once.
+
+### On your own computer
 
 You need Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
 
 ```
 git clone https://github.com/HiteshPranav267/pcbsense
 cd pcbsense
-uv run pcbsense check examples/demo.kicad_pcb --out report.html
+uv run pcbsense open
 ```
 
-Open `report.html` in a browser. For your own board, first refill zones in KiCad (press B) and save.
+This opens the same page, only faster with large boards. With `uv run pcbsense open my_board.kicad_pcb` it also checks again
+every time KiCad saves the board. On Windows you can drop a board file on `PCBSense.cmd`.
+
+For your own board, first refill zones in KiCad (press B) and save.
 KiCad 6 to 10 files are supported.
 
 | Command | What it does |
 |---|---|
+| `pcbsense open board.kicad_pcb` | Opens the interactive page |
 | `pcbsense info board.kicad_pcb` | Lists layers, nets, tracks, vias and zones |
 | `pcbsense check board.kicad_pcb --out report.html` | Checks the board and writes the report |
 | `... --json report.json` | The same results for other programs |
@@ -41,6 +55,10 @@ KiCad 6 to 10 files are supported.
 computer to a repaired board, with screenshots. The contents, the numbers on the pictures and the
 flowchart are clickable, and it ends with a bring-up sheet you can fill in. Download it for that:
 GitHub's preview does not show the form fields.
+
+![A finding from the report: a USB pair crossing a slot in the ground plane](docs/finding.png)
+
+*One finding in the report that `pcbsense check` writes.*
 
 ## Tell it which nets are fast
 
@@ -82,7 +100,7 @@ Run on the 13 demo boards that ship with KiCad:
 These boards were also used to tune the net-name rules, and nobody has measured them on a bench.
 [docs/validation.md](docs/validation.md) has the full list and how the zeros were checked.
 
-**Tested:** 162 automated tests, including 15 small boards whose answers were worked out by hand.
+**Tested:** 219 automated tests, including 15 small boards whose answers were worked out by hand.
 **Not proved:** nothing here is a formal proof. The return-path detour is a geometric estimate, not
 a field simulation.
 
@@ -92,6 +110,8 @@ a field simulation.
 - It works from the track's centre line and treats rounded pads as rectangles.
 - It does not check for missing ground vias where a signal changes layers.
 - It does not check whether every piece of ground copper is really connected.
+- A tried-out repair is an estimate. The copper is filled in by a simple rule, not by KiCad, and a track you take away
+  gets no new route.
 - It is an early warning, not a sign-off. Run KiCad's DRC too.
 
 ## Lessons from building it

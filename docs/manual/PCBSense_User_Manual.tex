@@ -16,7 +16,7 @@
 {\heavy\fontsize{20}{24}\selectfont\color{board}PCBSense\par}
 {\sans Setup and Everyday Use\par}
 \vspace{10pt}
-First edition, December 2026. Written for version 0.1.0.
+Second edition, December 2026. Written for version 0.1.0.
 
 \vspace{8pt}
 \begin{tabular}{@{}p{2.6cm}>{\raggedright\arraybackslash}p{10.2cm}@{}}
@@ -33,16 +33,17 @@ First edition, December 2026. Written for version 0.1.0.
 
 \Contents
 
-\vspace{22pt}
-\begin{tcolorbox}[sharp corners,colback=tint,colframe=tint,boxrule=0pt,borderline west={3pt}{0pt}{board},left=10pt,right=8pt,top=8pt,bottom=8pt]
-{\head\large\color{board}Where to Start\par}\vspace{5pt}
+\vspace{6pt}
+\begin{tcolorbox}[sharp corners,colback=tint,colframe=tint,boxrule=0pt,borderline west={3pt}{0pt}{board},left=10pt,right=8pt,top=5pt,bottom=5pt]
+\small{\head\color{board}Where to Start\par}\vspace{2pt}
 \begin{tabular}{@{}p{7.2cm}p{4.6cm}@{}}
-You are new to PCBSense & \go{ch:before}{Chapter}, then read on \\[3pt]
-It is set up and you want to try it & \go{ch:first}{Chapter} \\[3pt]
-You want to check your own board & \go{ch:own}{Chapter} \\[3pt]
-You have a finding in front of you & \go{ch:results}{Chapter} \\[3pt]
-Something does not work & \go{ch:trouble}{Chapter} \\[3pt]
-Your board has arrived from the maker & \go{ch:sheet}{Appendix} \\[3pt]
+You only want to see what it does & \go{ch:page}{Chapter}. Nothing to install \\
+You want it on your own computer & \go{ch:before}{Chapter}, then read on \\
+You want a report to keep or send & \go{ch:first}{Chapter} \\
+You want to check your own board & \go{ch:own}{Chapter} \\
+You have a finding in front of you & \go{ch:results}{Chapter} \\
+Something does not work & \go{ch:trouble}{Chapter} \\
+Your board has arrived from the maker & \go{ch:sheet}{Appendix} \\
 You only forgot a command & \go{ch:quick}{Appendix} \\
 \end{tabular}
 \end{tcolorbox}
@@ -101,6 +102,14 @@ If that copper has a gap, the signal does not notice. It simply carries on along
 \end{figure}
 
 A large loop makes the signal ring, picks up noise and radiates. KiCad's own design rule check normally says nothing about it, because the board can be made without any problem.
+
+\section{What Makes It Different}
+\begin{itemize}
+\item \textbf{It explains.} Every problem comes with the reason, the usual repair and a test you can do on the bench. It is written for people who are still learning.
+\item \textbf{You can watch it.} The interactive page shows the return current walking around the gap, and lets you try a repair before you touch the board.
+\item \textbf{It says when it does not know.} If the ground copper is missing from the file, the answer is \emph{not checked} and never \emph{passed}.
+\item \textbf{It keeps your board private.} It runs on your computer or inside your browser, and it does not need KiCad to be installed.
+\end{itemize}
 
 \section{What It Does Not Do}
 \notebox{Important.}{PCBSense is an early warning and not a sign-off. It looks for ground gaps only. It does not check track width, decoupling, heat or whether your circuit works. Run KiCad's design rule check as well.}
@@ -242,10 +251,97 @@ uv run pcbsense check my_board.kicad_pcb --out report.html
 \end{cmd}
 
 % ================================================================
-\chapter{Your First Check}
+\chapter{The Interactive Page}
+\label{ch:page}
+
+This is the easiest way to use PCBSense. You see your board, watch the current, and try out repairs. Nothing you do here changes your file.
+
+\section{Open It}
+\label{sec:openpage}
+\textbf{Without installing anything:} go to \url{https://hiteshpranav267.github.io/pcbsense/}. The first check of your own board takes a few seconds longer, because the browser has to load the checker.
+
+\textbf{On your own computer,} after the setup in \go{ch:setup}{Chapter}:
+\begin{cmd}
+uv run pcbsense open
+\end{cmd}
+On Windows you can also double-click \code{PCBSense.cmd} in the folder, or drop a board file on it. To stop, press Ctrl+C in the terminal.
+
+Both start with a practice board that has two mistakes. A short tour at the top right shows you what to do.
+
+\section{Know Your Page}
+\begin{figure}[H]
+\centering
+\begin{shot}{page}{0.90}{figures/page_start.png}
+\pinat{1}{0.80,1.045}{0.90,0.985}
+\pinright[0.97]{2}{0.843}
+\pinright[0.985]{3}{0.632}
+\pinright[0.985]{4}{0.566}
+\pinleft[0.005]{5}{0.888}
+\pinat{6}{0.50,1.045}{0.392,0.592}
+\pinleft[0.012]{7}{0.083}
+\end{shot}
+\caption{The page with the practice board.}
+\end{figure}
+
+\begin{table}[H]
+\begin{tabular}{@{}cL{3.6cm}L{9.2cm}@{}}
+\toprule
+\hd{No.} & \hd{Part} & \hd{What it does} \\
+\midrule
+\row{page}{1} & Open your board & Choose a \code{.kicad_pcb} file. You can also drop it anywhere on the page \\
+\row{page}{2} & Tour & Five short steps. Words with a dotted line explain themselves when you click them \\
+\row{page}{3} & Result & How many problems there are \\
+\row{page}{4} & Tabs & The problems, the repairs, the list of fast nets, and a list for the first power-on \\
+\row{page}{5} & Layer & Which layer you look at. The ground copper below it is shown in blue \\
+\row{page}{6} & Marker & One problem. Click it to read about it \\
+\row{page}{7} & Send a signal & Shows the current on its way out and back \\
+\bottomrule
+\end{tabular}
+\end{table}
+Drag to move the board, and use the wheel or two fingers to zoom. \emph{All} shows the whole board again.
+
+\section{Follow the Current}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\textwidth]{figures/page_signal.png}
+\caption{The signal (white dot) goes straight on. The return current has to walk around the slot.}
+\end{figure}
+
+Press \emph{Send a signal}. The gap in the blue copper does not stop the signal, but the return current has to go around it. The pink line is a sketch of that way. The number under the board comes from the check itself.
+
+PCBSense does not know which end of a track sends and which receives. The direction in the picture is only an example.
+
+\section{Try a Repair}
+\label{sec:whatif}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\textwidth]{figures/page_repair.png}
+\caption{The track /LED\_EN has been taken off the ground layer, and problem 1 is gone.}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Take a track out of the ground.} Click a grey track on the board, or use the list under \emph{Try a repair}.
+\item \textbf{Change the clearance.} A smaller ring around the pins lets copper flow between them. Move the slider until the problem disappears.
+\end{itemize}
+The board is checked again after every change. \emph{Undo all} brings the real board back.
+
+\notebox{This is an estimate.}{PCBSense fills in the freed copper in a simple way, and it does not find a new route for a track you took away. Make the change in KiCad, press B, save, and check again before you rely on it.}
+
+\section{Say Which Nets Are Fast}
+Under \emph{Fast nets}, tick every net that switches quickly and untick those that do not. You can also click a track on the board. \emph{Save these settings} writes a \code{pcbsense.toml} file that works with the commands in \go{ch:commands}{Chapter} too.
+
+\section{Keep It Open While You Work}
+Start the page with the name of your board:
+\begin{cmd}
+uv run pcbsense open "C:\work\my board\my board.kicad_pcb"
+\end{cmd}
+Now repair the board in KiCad, press B and save. The page notices the new file within about two seconds and checks it again. Your settings are kept. This works only on your own computer and not on the web page.
+
+% ================================================================
+\chapter{Your First Report}
 \label{ch:first}
 
-PCBSense comes with a small example board that has two mistakes. In this chapter you find them, and then you look at the repaired board.
+The interactive page is good for looking around. A report is a file you can keep, print or send to someone. In this chapter you make one for the practice board, and then one for the repaired board.
 
 \section{Run It}
 \begin{cmd}
@@ -599,6 +695,13 @@ The report still says how many findings were muted.
 uv run pcbsense info my_board.kicad_pcb
 \end{cmd}
 
+\section{Open the Interactive Page}
+\begin{cmd}
+uv run pcbsense open                               # practice board
+uv run pcbsense open my_board.kicad_pcb            # your board
+\end{cmd}
+You can add \code{--config pcbsense.toml} to use your settings, and \code{--no-browser} if you want to open the address yourself.
+
 \section{Check a Board}
 \begin{cmd}
 uv run pcbsense check my_board.kicad_pcb --out report.html
@@ -695,6 +798,21 @@ To remove PCBSense, delete the folder.
 \end{longtable*}\addtocounter{table}{-1}
 
 \Needspace{190pt}
+\section{With the Interactive Page}
+\begin{longtable*}{@{}L{4.8cm}L{9.0cm}@{}}
+\toprule
+\hd{Problem} & \hd{What to do} \\
+\midrule
+\endhead
+\emph{PCBSense has stopped} & The terminal was closed. Start it again and use the new page \\
+\addlinespace
+The web page does not start checking & Use a current Chrome, Edge, Firefox or Safari \\
+\addlinespace
+A large board takes very long & Use \code{pcbsense open} on your computer. It is faster than the web page \\
+\bottomrule
+\end{longtable*}\addtocounter{table}{-1}
+
+\Needspace{190pt}
 \section{With the Results}
 \begin{longtable*}{@{}L{4.8cm}L{9.0cm}@{}}
 \toprule
@@ -734,7 +852,7 @@ Open an issue at \url{https://github.com/HiteshPranav267/pcbsense/issues}. Add t
 \end{itemize}
 
 \section{Your Data}
-PCBSense runs on your own computer. It does not upload your board, and it does not report how you use it. The report contains the name of the board file but not the folder it is in.
+PCBSense runs on your own computer. It does not upload your board, and it does not report how you use it. The web page works the same way: the board is read inside your browser and is not sent anywhere. GitHub, which serves the page, can see that you visited it. \code{pcbsense open} can be reached from your own computer only. The report contains the name of the board file but not the folder it is in.
 
 \section{Technical Data}
 \begin{table}[H]
@@ -762,6 +880,7 @@ Setup tried on & Windows 11, on 25 December 2026, with Git and uv already in pla
 
 \textbf{In the folder} \code{pcbsense}\textbf{:}
 \begin{cmd}
+uv run pcbsense open board.kicad_pcb                       # look and try repairs
 uv run pcbsense info board.kicad_pcb                       # what is in it
 uv run pcbsense check board.kicad_pcb --out report.html    # check it
 start report.html                                          # open it (Windows)
