@@ -65,6 +65,15 @@ def interactive_page(page: Page) -> None:
     page.locator("#verdict", has_text="With your repair").wait_for()
     page.wait_for_timeout(600)
     page.screenshot(path=FIGURES / "page_repair.png")
+    page.click("#repair button:has-text('Undo all')")
+    page.locator("#verdict", has_text="2 problems").wait_for()
+    page.click("[data-look=solid]")
+    page.wait_for_timeout(1200)
+    page.click("#send")
+    page.locator("#story", has_text="did not notice").wait_for(timeout=20000)
+    page.wait_for_timeout(400)
+    stage.screenshot(path=FIGURES / "page_solid.png")
+    page.click("[data-look=flat]")
     page.click("#tab-currents")
     page.click("#currents button:has-text('practice board')")
     page.locator("#verdict", has_text="4 problems").wait_for()
@@ -81,7 +90,9 @@ def interactive_page(page: Page) -> None:
 def run() -> None:
     FIGURES.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
-        browser = p.chromium.launch(channel="msedge")
+        browser = p.chromium.launch(
+            channel="msedge", args=["--enable-unsafe-swiftshader"]  # 3D without a graphics chip
+        )
         page = browser.new_page(
             viewport={"width": WIDTH, "height": 1000}, device_scale_factor=2, color_scheme="light"
         )

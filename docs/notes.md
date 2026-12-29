@@ -200,3 +200,45 @@ really is a supply. If the net's name starts with a minus sign, it counts as one
 
 **What it does not know.** How many capacitors the chip wants, the way from the capacitor to ground, and copper inside
 pads, which is counted as no length.
+
+## 10. The board in 3D
+
+**Why.** The return current flows on another layer than the signal. From above, both lie on top of each other, and you
+cannot see that they form a loop. Pull the layers apart, and the loop is there.
+
+**From millimetres to pixels, worked example.** The camera looks straight down from 40 mm. A point lies 10 mm to the right
+of the middle.
+
+1. The lens is 32 degrees high, which gives a factor of 1 / tan(16°) = 3.487.
+2. Dividing by the distance: 3.487 x 10 / 40 = 0.872. So the point is 87 % of the way from the middle to the edge.
+3. In a picture 200 pixels wide, that is 100 + 87.2 = pixel 187.
+4. From 80 mm it would be 0.436, half as much. Far things look small, and that division is all there is to perspective.
+
+Before that, the board is turned and moved. Each of these steps is a 4 x 4 matrix. They are multiplied once, and the graphics
+chip does the rest for every corner. `camera.js` has this maths, and `tests/camera.test.mjs` checks it against such sums.
+
+**Tapping a track** is the same the other way round. A pixel is not a point but a line of sight. Where it meets the height
+of a layer, there is one point: two equations with two unknowns. Every layer is tried, and the closest track wins.
+
+**Drawing the layers.** They are flat and parallel, so no clever sorting is needed: draw the farthest one first, and let
+the near ones cover it. This is the painter's algorithm. Only the part blocks and the tubes in the holes, which have a front and
+a back, compare distances for each pixel.
+
+**Filling copper with holes.** A graphics chip can only draw triangles, and a ground plane with 500 holes is not one.
+The trick: for each ring, draw triangles from its first corner to all its edges, but only into an invisible picture where every triangle
+flips a bit. A pixel in the copper is flipped an odd number of times, a pixel in a hole an even number. Then paint a
+rectangle wherever the bit is on.
+
+**Why no library.** three.js would do this too, but it is larger than all of our own JavaScript. `solid.js` is one file that can be read
+from top to bottom.
+
+**What went wrong first.** In the first version the return current started when the signal had arrived. That is a common
+picture, and it is wrong: the return current flows under the signal from the first moment, and the loop is closed at the front
+of the signal. Now a table gives, for every place of the signal, the place of the return current below it.
+
+**What is not real.**
+
+- The height of the parts. The file links to 3D models but does not contain them, so the blocks have a height that looks right.
+- The distance of the layers, unless the slider is on the left. Then the depths come from the board's stackup. Without
+  one, the layers share the thickness of the board equally.
+- The speed of the current. A signal crosses this board in about a third of a nanosecond, and here it takes 2.6 seconds.

@@ -1,6 +1,6 @@
 # PCBSense
 
-![A signal crosses a slot in the ground copper while its return current walks around it](docs/page.png)
+![The practice board in 3D with its two layers pulled apart. The red area is the loop between a signal and its return current, which has to go around a slot](docs/page.png)
 
 PCBSense reads a finished KiCad board and finds three kinds of mistakes: fast signals that cross a gap in
 their ground plane, supply tracks that are too thin for their current, and chips without a capacitor close to
@@ -19,13 +19,14 @@ It needs no KiCad installation and never uploads anything.
 board that has two mistakes and shows you how to find and repair them.
 
 1. Press **Send a signal** and watch its return current walk around the gap.
-2. Open **Try a repair**: take a track out of the ground copper, or change the clearance, before you touch KiCad.
-3. Press **Open your board**, or drop your own `.kicad_pcb` file on the page. The checker runs inside your browser,
+2. Press **3D** to turn the board and pull its layers apart. The red area is the loop between the signal and its return current.
+3. Open **Try a repair**: take a track out of the ground copper, or change the clearance, before you touch KiCad.
+4. Press **Open your board**, or drop your own `.kicad_pcb` file on the page. The checker runs inside your browser,
    so your board is not sent anywhere.
-4. Under **Fast nets**, tick your fast signals. The board is checked again at once.
-5. Under **Currents**, say where a supply comes from and how much each part takes. PCBSense works out the current
+5. Under **Fast nets**, tick your fast signals. The board is checked again at once.
+6. Under **Currents**, say where a supply comes from and how much each part takes. PCBSense works out the current
    in every piece of track, how warm it gets and how much voltage is lost. **Show me on a practice board** has an example.
-6. Press **Save report** to keep the result.
+7. Press **Save report** to keep the result.
 
 ### On your own computer
 
@@ -149,7 +150,7 @@ The capacitor check looked at 206 supply pins on 12 of the boards:
 | Of those, probably harmless | 7 |
 | Supply pins that passed | 179, all with a capacitor within 5.2 mm in a straight line |
 
-**Tested:** 376 automated tests, including 39 small boards whose answers were worked out by hand.
+**Tested:** 382 automated tests, including 40 small boards whose answers were worked out by hand.
 **Not proved:** nothing here is a formal proof. The return-path detour is a geometric estimate, not
 a field simulation. IPC-2221 is a fit to measurements of single tracks. A plane close by makes a track cooler than it says.
 
@@ -164,6 +165,8 @@ a field simulation. IPC-2221 is a fit to measurements of single tracks. A plane 
 - It works from the track's centre line and treats rounded pads as rectangles.
 - It does not check for missing ground vias where a signal changes layers.
 - It does not check whether every piece of ground copper is really connected.
+- In 3D, the height of the parts is only sketched, because the board file does not contain it. With the layers pulled
+  apart, the loop looks much taller than it is. Move the slider to the left for the real thickness.
 - A tried-out repair is an estimate. The copper is filled in by a simple rule, not by KiCad, and a track you take away
   gets no new route.
 - It is an early warning, not a sign-off. Run KiCad's DRC too.

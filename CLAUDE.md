@@ -23,7 +23,10 @@ currents it says "not checked".
 to the nearest useful capacitor (`paths.py`, Dijkstra) and compares it with 6 mm of track. Pin kinds come from the
 schematic. Without them it says "not checked". 21 findings on the 13 boards, see `docs/validation.md`.
 
-Next, one at a time, each after Hitesh's go-ahead: 3D view, part limits entered by the user, heat
+**3D view (29 December 2026).** `app/web/solid.js` draws the board with WebGL 2 and no library, `camera.js` has the maths
+(tested with Node). Layers can be pulled apart, and the return current is shown on its own layer. Part heights are sketched.
+
+Next, one at a time, each after Hitesh's go-ahead: part limits entered by the user, heat
 estimate, Gerber input. Independent boards for validation are still missing.
 
 The parser is our own: kiutils 1.4.8 and kicadfiles 1.0.5 both crash on KiCad 10 files.

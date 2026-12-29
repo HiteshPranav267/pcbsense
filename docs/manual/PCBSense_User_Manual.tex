@@ -295,7 +295,7 @@ Both start with a practice board that has two mistakes. A short tour at the top 
 \row{page}{2} & Tour & Five short steps. Words with a dotted line explain themselves when you click them \\
 \row{page}{3} & Result & How many problems there are \\
 \row{page}{4} & Tabs & The problems, the repairs, the fast nets, the currents, and a list for the first power-on \\
-\row{page}{5} & Layer & Which layer you look at. The ground copper below it is shown in blue \\
+\row{page}{5} & Layer & Which layer you look at. The ground copper below it is shown in blue. \emph{3D} is next to it \\
 \row{page}{6} & Marker & One problem. Click it to read about it \\
 \row{page}{7} & Send a signal & Shows the current on its way out and back \\
 \bottomrule
@@ -313,6 +313,23 @@ Drag to move the board, and use the wheel or two fingers to zoom. \emph{All} sho
 Press \emph{Send a signal}. The gap in the blue copper does not stop the signal, but the return current has to go around it. The pink line is a sketch of that way. The number under the board comes from the check itself.
 
 PCBSense does not know which end of a track sends and which receives. The direction in the picture is only an example.
+
+\Needspace{330pt}
+\section{See It in 3D}
+\label{sec:solid}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.66\textwidth]{figures/page_solid.png}
+\caption{The two layers pulled apart. The red area is the loop between the signal and its return current.}
+\end{figure}
+
+Press \emph{3D} at the top of the board. Everything works as in the flat view: send a signal, click a number, or click a track.
+\begin{itemize}
+\item \textbf{Turn} the board by dragging it. \textbf{Move} it with the right mouse button or with two fingers.
+\item \textbf{Pull the layers apart} with the slider. On the left, you see the real thickness.
+\item Untick \emph{Parts} to look under them. If the board has many layers, tick \emph{All layers} to see more than two.
+\end{itemize}
+\notebox{Only a sketch.}{The board file does not say how high the parts are. The blocks show where they are, not how tall.}
 
 \section{Try a Repair}
 \label{sec:whatif}
@@ -904,6 +921,8 @@ To remove PCBSense, delete the folder.
 \hd{Problem} & \hd{What to do} \\
 \midrule
 \endhead
+There is no \emph{3D} button & The browser cannot use the graphics chip. Update the browser, or turn on hardware acceleration in its settings \\
+\addlinespace
 \emph{PCBSense has stopped} & The terminal was closed. Start it again and use the new page \\
 \addlinespace
 The web page does not start checking & Use a current Chrome, Edge, Firefox or Safari \\
