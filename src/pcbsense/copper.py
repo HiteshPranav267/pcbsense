@@ -58,7 +58,7 @@ class Copper:
             if fill.layer == layer and wanted(fill.net)
         ]
         shapes += [
-            polygon_from_ring(shape.points)
+            Polygon(shape.points, shape.holes) if shape.holes else polygon_from_ring(shape.points)
             for shape in self.board.copper_shapes
             if shape.layer == layer and wanted(shape.net)
         ]

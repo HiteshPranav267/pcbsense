@@ -41,6 +41,7 @@ class CopperPolygon:
     net: str
     layer: str
     points: tuple[Point, ...]
+    holes: tuple[tuple[Point, ...], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -110,6 +111,12 @@ class Board:
     edge_paths: list[tuple[Point, ...]] = field(default_factory=list)
     stackup: list[StackupLayer] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    from_gerber: bool = False
+    unnamed: frozenset[str] = frozenset()  # Gerber only: nets that PCBSense had to number
+
+    def shown(self, x: float, y: float) -> Point:
+        """A place as the user's own program shows it. In Gerber files Y points up."""
+        return (x, 0.0 - y) if self.from_gerber else (x, y)
 
     @property
     def pads(self) -> list[Pad]:
