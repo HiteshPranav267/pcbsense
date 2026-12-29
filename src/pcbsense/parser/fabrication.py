@@ -368,7 +368,7 @@ class _Builder:
             h if h.plated is not None else replace(h, plated=self._has_ring(h, finder))
             for h in self.holes
         ]
-        if not self.holes and len(self.layers) > 1:
+        if not images and not excellon and len(self.layers) > 1:
             self.warnings.append(
                 "There is no drill file, so PCBSense does not know how the layers are joined. "
                 "Add it to get complete results."

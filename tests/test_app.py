@@ -255,6 +255,30 @@ def test_watching_a_board_that_kicad_saves(server):
     )
 
 
+def test_watching_a_folder_with_gerber_files(tmp_path):
+    from pcbsense.parser.fabrication import unpack
+
+    folder = tmp_path / "gerber"
+    folder.mkdir()
+    export = ROOT / "tests" / "gerber" / "x2-demo.zip"
+    for name, data in unpack({export.name: export.read_bytes()}).items():
+        (folder / name).write_bytes(data)
+    server = make_server(Config(), folder)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        first = json.loads(ask(server, "GET", "/watched?since=0", **key(server))[1])
+        assert first["name"] == "gerber" and "demo-F_Cu.gtl" in first["files"]
+        opened = ask(server, "POST", "/call/open_files", json.dumps(first), **key(server))[1]
+        assert len(titles(json.loads(opened))) == 2
+        since = f"/watched?since={first['stamp']}"
+        assert "files" not in json.loads(ask(server, "GET", since, **key(server))[1])
+        (folder / "demo-F_Cu.gtl").unlink()  # any change counts, also a file that is gone
+        assert "files" in json.loads(ask(server, "GET", since, **key(server))[1])
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_mistakes_get_a_readable_answer(server):
     for path, body in [
         ("/call/open", json.dumps({"name": "x", "text": "hello"})), ("/call/open", "{}"),

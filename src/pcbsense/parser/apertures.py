@@ -85,7 +85,7 @@ def evaluate(text: str, variables: dict[int, float]) -> float:
         if number is not None:
             tokens.append(float(number))
         elif variable is not None:
-            tokens.append(variables.get(int(variable), 0.0))
+            tokens.append(float(variables.get(int(variable), 0.0)))
         else:
             tokens.append(sign.lower())
         at = found.end()
