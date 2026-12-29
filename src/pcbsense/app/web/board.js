@@ -24,14 +24,33 @@ function distance(px, py, ax, ay, bx, by) {
 // The track of this layer that is closest to a point, if one is within reach.
 export function nearestTrack(layer, nets, x, y, reach) {
   let best = null
+  const middle = (t, i) => { // the place on the track's centre line that is next to x, y
+    const dx = t[i + 2] - t[i], dy = t[i + 3] - t[i + 1]
+    const s = Math.max(0, Math.min(1, ((x - t[i]) * dx + (y - t[i + 1]) * dy) / (dx * dx + dy * dy || 1)))
+    return [t[i] + s * dx, t[i + 1] + s * dy]
+  }
   for (const t of layer.tracks) {
     if (nets[t[0]].kind === "ground") continue
     for (let i = 2; i + 3 < t.length; i += 2) {
       const d = Math.max(0, distance(x, y, t[i], t[i + 1], t[i + 2], t[i + 3]) - t[1] / 2)
-      if (d < reach) { reach = d || 1e-9; best = { net: nets[t[0]].name, distance: d } }
+      if (d < reach) { reach = d || 1e-9; best = { net: nets[t[0]].name, distance: d, at: middle(t, i) } }
     }
   }
   return best
+}
+
+// Gerber files only: the copper area without a name at a point. Holes in it do not count.
+export function areaAt(layer, nets, x, y) {
+  for (const [net, place, rings] of layer.unnamed) {
+    let inside = false
+    for (const p of rings) {
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+        if (p[i + 1] > y !== p[j + 1] > y && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) inside = !inside
+      }
+    }
+    if (inside) return { net: nets[net].name, layer: layer.name, place, area: true }
+  }
+  return null
 }
 
 // Tracks on the planes that lie close to a gap or to the way around it.
@@ -86,12 +105,16 @@ export class BoardView {
     const root = this.root = make("g", {}, this.svg)
     make("path", { class: "outline", d: rings(scene.outline), "fill-rule": "evenodd" }, root)
     for (const name of below) {
+      this.#unnamed(at[name], root)
       make("path", { class: "ground", d: rings(at[name].ground), "fill-rule": "evenodd" }, root)
       make("path", { class: "power", d: rings(at[name].power), "fill-rule": "evenodd" }, root)
       this.#tracks(at[name], (net) => net.kind !== "ground", "other", root)
     }
     const top = at[layer]
-    if (!below.length) make("path", { class: "ground", d: rings(top.ground), "fill-rule": "evenodd" }, root)
+    if (!below.length) {
+      this.#unnamed(top, root)
+      make("path", { class: "ground", d: rings(top.ground), "fill-rule": "evenodd" }, root)
+    }
     this.#tracks(top, (net) => !fast.has(net.name), "slow", root)
     const pads = [top, ...below.map((name) => at[name])].flatMap((l) => l.pads)
     make("path", { class: "pad", d: rings(pads, 1) }, root)
@@ -112,6 +135,10 @@ export class BoardView {
       make("text", { dy: ".35em" }, mark).textContent = i + 1
     })
     this.#place()
+  }
+
+  #unnamed(layer, parent) {
+    for (const [, , area] of layer.unnamed) make("path", { class: "unnamed", d: rings(area), "fill-rule": "evenodd" }, parent)
   }
 
   #tracks(layer, wanted, css, parent) {
@@ -248,7 +275,10 @@ export class BoardView {
       const hit = nearestTrack(layer, scene.nets, x, y, reach)
       if (!hit) continue
       const d = hit.distance + (layer.name === this.layer ? 0 : reach * 0.15) // the upper track wins a tie
-      if (d < least) { least = d; best = { net: hit.net, layer: layer.name } }
+      if (d < least) { least = d; best = { net: hit.net, layer: layer.name, at: hit.at } }
+    }
+    for (const name of this.below.length ? this.below : [this.layer]) {
+      best ??= areaAt(scene.layers.find((l) => l.name === name), scene.nets, x, y)
     }
     return best
   }
@@ -258,6 +288,7 @@ export class BoardView {
     if (!net) return
     const layer = this.data.scene.layers.find((l) => l.name === layerName)
     const d = layer.tracks.filter((t) => this.data.scene.nets[t[0]].name === net).map((t) => line(t, 2)).join("")
+      + layer.unnamed.filter(([n]) => this.data.scene.nets[n].name === net).map(([, , area]) => rings(area)).join("")
     if (d) make("path", { d }, this.picked)
   }
 

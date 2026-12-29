@@ -39,10 +39,10 @@ const word = (term, shown = term) => el("button", {
 }, shown)
 
 const state = {
-  data: null, original: null, open: 0, stamp: "0", text: null, name: "",
+  data: null, original: null, open: 0, stamp: "0", source: null, name: "",
   layer: "", choices: null, mission: null, reading: false,
 }
-const freshChoices = () => ({ fast: [], ignore: [], limits: {}, rails: {}, whatif: { removed: [], clearance: null, widths: {} } })
+const freshChoices = () => ({ fast: [], ignore: [], limits: {}, rails: {}, gerber: { names: {}, layers: {} }, whatif: { removed: [], clearance: null, widths: {} } })
 
 const findings = (data = state.data) => data.results.flatMap((r) => r.findings)
 const problems = (data = state.data) => findings(data).filter((f) => f.severity !== "info")
@@ -79,13 +79,21 @@ function notice(text) {
   $("notice").textContent = text
 }
 
-async function openBoard(name, text, { keep = false, rails = {} } = {}) {
+// source: the text of a .kicad_pcb file, or the files of a Gerber set: { name: base64 }
+async function openBoard(name, source, { keep = false, rails = {}, layers = null } = {}) {
   const choices = keep ? state.choices : { ...freshChoices(), rails }
+  if (layers) choices.gerber.layers = layers
   const loading = local || pythonReady ? "Checking the board" : "Starting the checker. The first time takes a few seconds"
-  const data = await ask("open", { name, text, choices }, loading)
+  const data = typeof source === "string"
+    ? await ask("open", { name, text: source, choices }, loading)
+    : await ask("open_files", { name, files: source, choices }, loading)
   pythonReady ||= !!data
   if (!data) return false
-  Object.assign(state, { name, text, choices })
+  if (data.question) {
+    askLayers(data, (given) => openBoard(name, source, { keep, rails, layers: given }))
+    return false
+  }
+  Object.assign(state, { name, source, choices })
   show(data, { newBoard: !keep })
   return true
 }
@@ -93,7 +101,7 @@ let pythonReady = false
 
 // Ask again with the choices on the page: nets, limits and tried-out repairs.
 async function recheck() {
-  if (!pythonReady && !local) return openBoard(state.name, state.text, { keep: true })
+  if (!pythonReady && !local) return openBoard(state.name, state.source, { keep: true })
   const data = await ask("check", state.choices, "Checking again")
   if (data) show(data)
 }
@@ -144,7 +152,13 @@ function draw() {
   $("depth").hidden = view !== solid
   const key = (name, on) => { $("key").querySelector(`.k-${name}`).parentElement.hidden = !on }
   key("gap", problems().length)
+  key("unnamed", shownLayers().some((l) => l.unnamed.length))
   key("power", state.data.scene.layers.some((l) => below(state.layer).includes(l.name) && l.power.length))
+}
+
+const shownLayers = () => {
+  const names = below(state.layer)
+  return state.data.scene.layers.filter((l) => names.length ? names.includes(l.name) : l.name === state.layer)
 }
 
 // The planes next to this layer: named by a finding, or else the neighbour with most ground.
@@ -152,7 +166,7 @@ function below(layer) {
   const named = findings().find((f) => f.layer === layer && f.reference_layers.length)
   if (named) return named.reference_layers
   const { layers } = state.data.scene, i = layers.findIndex((l) => l.name === layer)
-  const size = (l) => l.ground.reduce((sum, ring) => sum + ring.length, 0)
+  const size = (l) => [...l.ground, ...l.unnamed.flatMap(([, , rings]) => rings)].reduce((sum, ring) => sum + ring.length, 0)
   const next = [layers[i + 1], layers[i - 1]].filter((l) => l && size(l))
   return next.length ? [next[0].name] : []
 }
@@ -213,9 +227,11 @@ function renderProblems() {
   const [ground, power, caps] = results
   // Without currents the power check has nothing to say yet. That is an invitation, not a warning.
   const said = [ground, ...(given().length ? [power] : []), ...(caps.status === "not checked" ? [] : [caps])]
+  // How to name copper is asked at the top of this page, so the hints for the command line can go.
+  const forFile = (text) => state.data.unnamed.length && /^These files do not say|\[gerber\.names\]/.test(text)
   const notes = [...warnings, ...said.flatMap((r) => (r.status === "not checked" ? [r.summary, ...r.notes] : r.notes))]
-  box.replaceChildren(...notes.map((n) => el("p", { class: "note" }, n)))
-  if (ground.status === "not checked" && /fast nets/.test(ground.summary)) box.append(el("button", { type: "button", onclick: () => tab("settings") }, "Choose the fast nets"))
+  box.replaceChildren(...notes.filter((n) => !forFile(n)).map((n) => el("p", { class: "note" }, n)))
+  if (ground.status === "not checked" && /fast net/.test(ground.summary)) box.append(el("button", { type: "button", onclick: () => tab("settings") }, "Choose the fast nets"))
   findings().forEach((f, i) => {
     const supply = f.rule_id.startsWith("PWR")
     const level = f.confidence === "high" ? "" : `, ${f.confidence} confidence${f.rule_id.startsWith("GND") ? " that this net is fast" : ""}`
@@ -224,11 +240,11 @@ function renderProblems() {
         el("b", { class: `no ${f.severity}` }, String(i + 1)), el("span", {}, f.title, el("small", {}, LEVEL[f.severity] + level))),
       el("div", { class: "actions" },
         f.return_paths.length && f.severity !== "info" ? el("button", { type: "button", class: "strong", onclick: () => { openFinding(i); play() } }, "Show me") : null,
-        f.rule_id === "GND-GAP" ? el("button", { type: "button", onclick: () => { state.open = i; tab("repair") } }, "Try a repair") : null,
+        f.rule_id === "GND-GAP" && !state.data.gerber ? el("button", { type: "button", onclick: () => { state.open = i; tab("repair") } }, "Try a repair") : null,
         supply ? el("button", { type: "button", class: "strong", onclick: () => tab("repair") }, "Try a wider track") : null),
       ...parts([["What is wrong", f.what], ["How to fix it", f.fix]]),
       el("details", { class: "more" }, el("summary", {}, "Why it matters, and how to test it"), ...parts([["Why it matters", f.why], ["How to test it", f.bench_test]])),
-      el("p", { class: "small" }, `Measured: ${f.measured}. ${f.x === null ? f.layer : `In KiCad: ${f.layer}, x ${f.x.toFixed(2)} mm, y ${f.y.toFixed(2)} mm`}.`))
+      el("p", { class: "small" }, `Measured: ${f.measured}. ${f.x === null ? f.layer : `${state.data.gerber ? "In your Gerber viewer" : "In KiCad"}: ${f.layer}, x ${f.x.toFixed(2)} mm, y ${(state.data.gerber ? -f.y : f.y).toFixed(2)} mm`}.`))
     box.append(item)
   })
   if (!ground.findings.length && ground.status !== "not checked") {
@@ -304,6 +320,7 @@ function pick(hit) {
   const net = state.data.nets.find((n) => n.name === hit.net)
   const plane = below(state.layer).includes(hit.layer)
   const rail = state.data.rails.find((r) => r.name === hit.net && (r.power || r.given))
+  if (state.data.unnamed.includes(hit.net) || mine(hit.net)) return nameCard(hit, net)
   $("card").replaceChildren(
     el("button", { type: "button", class: "close", "aria-label": "Close", onclick: closeCard }, "×"),
     el("strong", {}, label(hit.net)),
@@ -312,11 +329,86 @@ function pick(hit) {
       : net?.fast ? `On ${hit.layer}. It was checked as a fast net: ${net.reason}.`
       : `On ${hit.layer}. It was not checked, because it does not look fast.`),
     el("div", { class: "actions" },
-      plane ? el("button", { type: "button", class: "strong", onclick: () => remove(hit.net, hit.layer) }, "Take it off this layer") : null,
+      plane && !state.data.gerber ? el("button", { type: "button", class: "strong", onclick: () => remove(hit.net, hit.layer) }, "Take it off this layer") : null,
       !plane && net?.fast ? el("button", { type: "button", class: "strong", onclick: () => { closeCard(); play(hit.net) } }, "Send a signal") : null,
       rail ? el("button", { type: "button", class: plane ? "" : "strong", onclick: () => { closeCard(); showRail(rail.name) } }, rail.given ? "See its currents" : "Enter its currents") : null,
       !plane && net && !rail ? el("button", { type: "button", onclick: () => setFast(hit.net, !net.fast) }, net.fast ? "It is not fast" : "It is fast, check it") : null))
   $("card").hidden = false
+}
+
+// ---------------------------------------------------------------- Gerber files: names and layers
+const mine = (net) => Object.hasOwn(state.choices.gerber.names, net)
+const placeOf = (hit) => hit.place ?? `${hit.layer} ${hit.at[0].toFixed(3)} ${(-hit.at[1]).toFixed(3)}`
+
+// Everything that was said about the old name now belongs to the new one.
+function rename(from, to, place) {
+  const { choices } = state, { names } = choices.gerber
+  if (place) names[to] = [...(names[to] ?? []), place]
+  for (const list of ["fast", "ignore"]) choices[list] = choices[list].map((n) => (n === from ? to : n))
+  if (choices.rails[from]) { choices.rails[to] = choices.rails[from]; delete choices.rails[from] }
+  recheck()
+}
+
+function nameCard(hit, net) {
+  const old = hit.net, given = mine(old)
+  const input = el("input", { type: "text", "aria-label": "Name of this copper", placeholder: "Name, e.g. USB_D+", maxlength: 60 })
+  const isGround = () => rename(old, "GND", placeOf(hit))
+  $("card").replaceChildren(
+    el("button", { type: "button", class: "close", "aria-label": "Close", onclick: closeCard }, "×"),
+    el("strong", {}, label(old)),
+    el("p", {}, given ? `You gave this copper its name. It is on ${hit.layer}.`
+      : `This ${hit.area ? "copper area" : "track"} is on ${hit.layer}. The Gerber files do not say its name, so PCBSense gave it a number.`),
+    el("div", { class: "actions" },
+      given ? el("button", { type: "button", onclick: () => { delete state.choices.gerber.names[old]; recheck() } }, "Take the name away")
+        : el("button", { type: "button", class: hit.area ? "strong" : "", onclick: isGround }, "This is ground"),
+      net ? el("button", { type: "button", class: hit.area || net.fast ? "" : "strong", onclick: () => setFast(old, !net.fast) }, net.fast ? "It is not fast" : "It is fast, check it") : null),
+    given ? "" : el("form", { onsubmit: (e) => { e.preventDefault(); const name = input.value.trim(); if (name) rename(old, name, placeOf(hit)) } },
+      input, el("button", { type: "submit" }, "Name it")))
+  $("card").hidden = false
+}
+
+// Without names nothing can be checked, so ask for the two that matter: ground and a fast signal.
+function askNames() {
+  const { gerber, unnamed, largest, scene, nets } = state.data
+  if (!gerber || !unnamed.length || state.mission !== null) return
+  const box = $("guide"), hasGround = scene.nets.some((n) => n.kind === "ground")
+  const why = "Gerber files show the copper, but these do not say what each piece is called. "
+  if (!hasGround) {
+    const names = scene.layers.map((l) => l.name), at = largest ? names.indexOf(largest.layer) : -1
+    box.replaceChildren(el("h2", {}, "Which copper is ground?"),
+      el("p", {}, why, largest ? `The largest piece is on ${largest.layer}, ${largest.area} mm². It is often ground, but only you can say so.` : "Tap a ground track or pad on the board."),
+      largest ? el("div", { class: "actions" },
+        el("button", { type: "button", onclick: () => {
+          state.layer = $("layer").value = names[at + 1] ?? names[at - 1] ?? names[at]
+          closeCard(); draw(); view.fit()
+          pick({ net: largest.net, layer: largest.layer, place: largest.place, area: true })
+        } }, "Show it to me"),
+        el("button", { type: "button", class: "strong", onclick: () => rename(largest.net, "GND", largest.place) }, "Yes, it is ground")) : "",
+      el("p", { class: "small" }, "If it is not, tap the right copper on the board."))
+  } else if (!nets.some((n) => n.fast)) {
+    box.replaceChildren(el("h2", {}, "Which tracks are fast?"),
+      el("p", {}, "Now tap a track that carries a ", word("fast"), " signal, such as USB or a clock, and press ", el("b", {}, "It is fast, check it"), "."))
+  } else return void (box.hidden = true)
+  box.hidden = false
+  box.append(el("p", { class: "small" }, "Less work: export again as Gerber X2, or add an IPC-D-356 netlist. Then all names are in the files."))
+}
+
+function askLayers({ question, files }, answer) {
+  const box = $("guide")
+  const count = files.filter((f) => !["skip", "drill", "outline"].includes(f.layer)).length
+  const choice = [["", "Choose"], ["F.Cu", "Top copper"], ...Array.from({ length: Math.max(count, 4) }, (_, i) => [`In${i + 1}.Cu`, `Inner copper ${i + 1}`]),
+    ["B.Cu", "Bottom copper"], ["outline", "Edge of the board"], ["drill", "Holes"], ["skip", "Not needed"]]
+  const selects = files.map((f, i) => el("select", { id: `file-${i}` }, ...choice.map(([value, text]) => el("option", { value, selected: value === f.layer }, text))))
+  const go = el("button", { type: "button", class: "strong", onclick: () => {
+    if (selects.some((s) => !s.value)) return notice("Choose something for every file. Files that are not copper, edge or holes are not needed.")
+    box.hidden = true
+    answer(Object.fromEntries(files.map((f, i) => [f.name, selects[i].value])))
+  } }, "Check the board")
+  // The unclear ones first. Most of the others are already right.
+  const order = files.map((_, i) => i).sort((a, b) => !!files[a].layer - !!files[b].layer)
+  box.replaceChildren(el("h2", {}, "Which file is which layer?"), el("p", {}, `${question.replace(/\.$/, "")}. Inner copper 1 is the one next to the top.`),
+    el("div", { class: "files" }, ...order.map((i) => el("div", { class: "row" }, el("label", { for: `file-${i}` }, files[i].name), selects[i]))), go)
+  box.hidden = false
 }
 
 function closeCard() {
@@ -339,6 +431,11 @@ function renderRepair() {
   // The gap that is being repaired may be gone now, so look for its neighbours on the real board.
   const gaps = findings(original).filter((f) => f.rule_id === "GND-GAP")
   const rails = given().filter((r) => r.width !== null && state.data.results[1].loads.some((l) => l.net === r.name))
+  if (state.data.gerber) gaps.length = 0
+  if (state.data.gerber && !rails.length) {
+    box.replaceChildren(el("p", {}, "Gerber files hold the finished copper, so a repair cannot be tried on them. Make the change in your board program, export again, and drop the new files here. Your names are kept if you open them with pcbsense open."))
+    return
+  }
   if (!gaps.length && !rails.length) {
     box.replaceChildren(el("p", {}, findings(original).length ? NOT_HERE : "There is nothing to repair on this board."))
     return
@@ -498,6 +595,10 @@ function renderCurrents(fresh) {
   if (!fresh && box.contains(document.activeElement)) return fill()
   const shown = rails.filter((r) => r.power || r.given || state.added.includes(r.name))
   const others = rails.filter((r) => !shown.includes(r))
+  if (state.data.gerber && !rails.length) {
+    box.replaceChildren(el("p", {}, "These Gerber files do not say which pad belongs to which part, so there is nothing to fill in here. Export them as Gerber X2, or add an IPC-D-356 netlist."))
+    return
+  }
   box.replaceChildren(
     el("p", {}, "The board file does not say how much current flows. You know it, or the datasheets do. Fill in one ", word("supply net"), " and PCBSense works out how much goes through each track, how warm it gets, and the ", word("voltage drop"), "."),
     file === POWER ? "" : el("button", { type: "button", onclick: openPower }, "Show me on a practice board"),
@@ -589,7 +690,10 @@ const MISSIONS = [
 
 function mission() {
   const box = $("guide")
-  if (state.mission === null) return void (box.hidden = true)
+  if (state.mission === null) {
+    box.hidden = true
+    return askNames()
+  }
   // Repairs count whenever they are made, in any order.
   if (state.mission >= 2 && state.mission <= 3 && repairing()) {
     const left = findings().map((f) => f.title).join()
@@ -615,7 +719,7 @@ async function openRepaired() {
   if (!(await openBoard(REPAIRED, await (await fetch(REPAIRED)).text()))) return
   $("guide").hidden = false
   $("guide").replaceChildren(el("h2", {}, "That is the whole idea"),
-    el("p", {}, "Check, repair, check again. Now try it with a board of your own: in KiCad press B, save, and drop the file here."),
+    el("p", {}, "Check, repair, check again. Now try it with a board of your own: in KiCad press B, save, and drop the file here. Gerber files work too, as a .zip or a folder."),
     el("button", { type: "button", class: "strong", onclick: () => $("file").click() }, "Open your board"))
 }
 
@@ -642,7 +746,7 @@ document.querySelector("[role=tablist]").addEventListener("keydown", (e) => {
 })
 
 async function save(action, name, type) {
-  if (!pythonReady && !local && !(await openBoard(state.name, state.text, { keep: true }))) return
+  if (!pythonReady && !local && !(await openBoard(state.name, state.source, { keep: true }))) return
   const answer = await ask(action, {}, "Writing the file")
   if (!answer) return
   const link = el("a", { href: URL.createObjectURL(new Blob([answer.text], { type })), download: name })
@@ -650,25 +754,64 @@ async function save(action, name, type) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000)
 }
 
-async function openFile(file) {
-  if (!file) return
-  if (!/\.kicad_pcb$/i.test(file.name)) return notice("This is not a KiCad board. Choose a file that ends in .kicad_pcb.")
-  await openBoard(file.name, await file.text())
+const MOST_BYTES = 200e6
+const base64 = (file) => new Promise((done, failed) => {
+  const reader = new FileReader()
+  reader.onload = () => done(reader.result.slice(reader.result.indexOf(",") + 1))
+  reader.onerror = () => failed(reader.error)
+  reader.readAsDataURL(file)
+})
+
+// list: [name, file] pairs. One KiCad board, or everything that belongs to a set of Gerber files.
+async function openFiles(list, folder = "") {
+  if (!list.length) return
+  if (list.length === 1 && /\.kicad_pcb$/i.test(list[0][0])) return openBoard(list[0][1].name, await list[0][1].text())
+  if (list.reduce((sum, [, file]) => sum + file.size, 0) > MOST_BYTES) return notice("This is too much. Give only the folder or .zip with the Gerber files.")
+  try {
+    const files = Object.fromEntries(await Promise.all(list.map(async ([name, file]) => [name, await base64(file)])))
+    await openBoard(folder || (list.length === 1 ? list[0][1].name : "Gerber files"), files)
+  } catch {
+    notice("The files could not be read. Try again.")
+  }
+}
+
+// What was dropped. Folders are opened too, two levels deep.
+async function dropped(transfer) {
+  const entries = [...transfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean)
+  if (!entries.length) return openFiles([...transfer.files].map((f) => [f.name, f]))
+  const list = []
+  const walk = async (entry, path, depth) => {
+    if (entry.isFile) return void list.push([path + entry.name, await new Promise((done, failed) => entry.file(done, failed))])
+    if (depth > 2 || list.length > 500) return
+    const reader = entry.createReader()
+    for (;;) { // it hands out at most 100 at a time
+      const some = await new Promise((done, failed) => reader.readEntries(done, failed))
+      if (!some.length) return
+      for (const inner of some) await walk(inner, depth ? `${path}${entry.name}/` : path, depth + 1)
+    }
+  }
+  try {
+    for (const entry of entries) await walk(entry, "", 0)
+  } catch {
+    return notice("The folder could not be read. Try the files as a .zip.")
+  }
+  const [only] = entries
+  await openFiles(list, entries.length === 1 && only.isDirectory ? only.name : "")
 }
 
 $("send").addEventListener("click", () => play())
 $("layer").addEventListener("change", (e) => { state.layer = e.target.value; closeCard(); draw(); story() })
 $("zoom").addEventListener("click", (e) => { if (e.target.dataset.zoom) view.zoom(+e.target.dataset.zoom) })
 $("open").addEventListener("click", () => $("file").click())
-$("file").addEventListener("change", (e) => { openFile(e.target.files[0]); e.target.value = "" })
+$("file").addEventListener("change", (e) => { openFiles([...e.target.files].map((f) => [f.name, f])).finally(() => { e.target.value = "" }) })
 $("practice").addEventListener("click", () => openPractice())
-$("save-report").addEventListener("click", () => save("report", `${state.data.file.replace(/\.kicad_pcb$/i, "")}-report.html`, "text/html"))
+$("save-report").addEventListener("click", () => save("report", `${state.data.file.replace(/\.(kicad_pcb|zip)$/i, "")}-report.html`, "text/html"))
 
 let over = 0
 addEventListener("dragenter", (e) => { e.preventDefault(); over++; $("drop").hidden = false })
 addEventListener("dragleave", () => { if (--over <= 0) { over = 0; $("drop").hidden = true } })
 addEventListener("dragover", (e) => e.preventDefault())
-addEventListener("drop", (e) => { e.preventDefault(); over = 0; $("drop").hidden = true; openFile(e.dataTransfer.files[0]) })
+addEventListener("drop", (e) => { e.preventDefault(); over = 0; $("drop").hidden = true; dropped(e.dataTransfer) })
 
 const openPractice = async () => openBoard(PRACTICE, await (await fetch(PRACTICE)).text())
 
@@ -677,13 +820,13 @@ async function follow() {
   try {
     const answer = await watched(state.stamp)
     if (!answer.watching) return
-    if (answer.text) {
+    if (answer.text || answer.files) {
       const first = state.stamp === "0"
       state.stamp = answer.stamp
       const same = state.name === answer.name
       if (first || same) {
-        await openBoard(answer.name, answer.text, { keep: same })
-        if (!first) story("KiCad saved the board. It has been checked again.")
+        await openBoard(answer.name, answer.text ?? answer.files, { keep: same && !!state.choices })
+        if (!first) story(answer.text ? "KiCad saved the board. It has been checked again." : "The files have changed. The board has been checked again.")
       }
     }
   } catch (error) {
@@ -704,7 +847,7 @@ if (local) {
   const ready = await readyMade().catch(() => null)
   const text = await (await fetch(PRACTICE)).text()
   if (ready) {
-    Object.assign(state, { name: PRACTICE, text, choices: freshChoices() })
+    Object.assign(state, { name: PRACTICE, source: text, choices: freshChoices() })
     show(ready, { newBoard: true })
     // Load Python quietly now, so that the first repair does not have to wait.
     call("open", { name: PRACTICE, text }).then(() => { if (state.name === PRACTICE) pythonReady = true }, () => {})

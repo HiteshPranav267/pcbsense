@@ -73,6 +73,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 27rem; min-height: 0
 .outline { fill: var(--mask) }
 .ground { fill: var(--copper) }
 .power { fill: #7a5b1d }
+.unnamed { fill: #5d7184 }
 .pad { fill: var(--lead) }
 .slow, .fast, .other, .gap, .note, .picked path, .way-out, .way-back { fill: none }
 .slow { stroke: #8fa9c2 }
@@ -107,7 +108,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 27rem; min-height: 0
 #story { max-width: 44rem; min-height: 3rem; display: flex; align-items: center }
 #key { display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-size: .88rem }
 #key i { display: inline-block; width: 1.1rem; height: .5rem; margin-right: .4rem; vertical-align: .1em }
-.k-fast { background: var(--gold) } .k-ground { background: var(--copper) } .k-other { background: #aab3ba } .k-power { background: #7a5b1d } .k-gap { background: var(--red) }
+.k-fast { background: var(--gold) } .k-ground { background: var(--copper) } .k-other { background: #aab3ba } .k-power { background: #7a5b1d } .k-gap { background: var(--red) } .k-unnamed { background: #5d7184 }
 #busy { position: absolute; inset: 0; background: rgb(6 26 48 / .72); display: grid; place-content: center }
 #busy span { background: var(--silk); color: var(--ink); padding: .8rem 1.2rem; font-weight: 600 }
 #busy span::after { content: "..." }
@@ -162,6 +163,13 @@ footer { margin-top: auto; padding-top: 1rem; font-size: .88rem; color: var(--so
 footer a { color: #1a5590; margin-right: 1rem }
 
 #drop { position: fixed; inset: 0; background: rgb(13 50 89 / .92); color: var(--silk); display: grid; place-content: center; font-size: 1.8rem; font-weight: 800; pointer-events: none; z-index: 5 }
+#drop p { text-align: center } #drop .small { font-size: 1.1rem; font-weight: 400; color: inherit }
+#guide .actions { margin-top: .7rem }
+#guide .actions .strong { margin-top: 0 }
+#guide .small { margin-top: .6rem }
+#guide .files { margin-top: .7rem; display: grid; gap: .4rem }
+input[type=text] { flex: 1 1 8rem; min-width: 0; font: 600 .95rem/1.2 Fira, "Segoe UI", sans-serif; color: var(--mask); padding: .4rem .6rem; min-height: 2.75rem; border: 2px solid var(--mask) }
+#card form { display: flex; gap: .5rem; margin-top: .6rem }
 #term { max-width: 24rem; border: 0; border-left: 5px solid var(--gold); padding: 1rem 1.2rem; background: var(--mask); color: var(--silk) }
 #term::backdrop { background: rgb(6 26 48 / .35) }
 #term strong { font-weight: 800; font-size: 1.15rem }

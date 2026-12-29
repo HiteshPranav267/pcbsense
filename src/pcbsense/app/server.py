@@ -6,10 +6,12 @@ under another host name, and every request for data needs a secret that only our
 
 from __future__ import annotations
 
+import base64
 import json
 import secrets
 import threading
 import webbrowser
+import zlib
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
@@ -17,7 +19,7 @@ from pathlib import Path
 
 from pcbsense.app.session import Session, call
 from pcbsense.config import Config, ConfigError
-from pcbsense.parser import BoardError
+from pcbsense.parser import BoardError, read_files
 
 MAX_BYTES = 300 * 1024 * 1024
 KINDS = {
@@ -45,11 +47,18 @@ class App:
         self.lock = threading.Lock()
 
     def stamp(self) -> int:
-        """Changes when KiCad saves the board again."""
+        """Changes when the board is saved or exported again."""
+        if self.watched is None:
+            return 0
         try:
-            return self.watched.stat().st_mtime_ns if self.watched else 0
+            if self.watched.is_dir():
+                # Any file that is new, gone or changed gives another number.
+                seen = [(str(p), p.stat().st_mtime_ns, p.stat().st_size)
+                        for p in sorted(self.watched.rglob("*")) if p.is_file()]
+                return zlib.crc32(repr(seen).encode()) or 1
+            return self.watched.stat().st_mtime_ns
         except OSError:
-            return 0  # KiCad may be replacing the file right now
+            return 0  # the file may be being replaced right now
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -98,12 +107,18 @@ class Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, {"stamp": stamp, "watching": watched is not None})
             return
         try:
-            text = watched.read_text(encoding="utf-8-sig")
-        except (OSError, UnicodeDecodeError) as error:
+            if watched.suffix.lower() == ".kicad_pcb":
+                board = {"text": watched.read_text(encoding="utf-8-sig")}
+            else:
+                board = {"files": {
+                    name: base64.b64encode(data).decode("ascii")
+                    for name, data in read_files(watched).items()
+                }}
+        except (OSError, UnicodeDecodeError, BoardError) as error:
             self._error(HTTPStatus.BAD_REQUEST, f"Cannot read {watched.name}: {error}")
             return
         self._json(HTTPStatus.OK, {
-            "stamp": stamp, "watching": True, "name": watched.name, "text": text,
+            "stamp": stamp, "watching": True, "name": watched.resolve().name, **board,
         })
 
     def _host_ok(self) -> bool:
@@ -153,7 +168,8 @@ def serve(config: Config, board: Path | None, port: int, show: bool) -> None:
     address = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"PCBSense is open at {address}")
     if board:
-        print(f"Showing {board.name}. Save it in KiCad and the page checks it again.")
+        what = "Save it in KiCad" if board.suffix == ".kicad_pcb" else "Export it again"
+        print(f"Showing {board.resolve().name}. {what} and the page checks it again.")
     print("Only this computer can see it. Press Ctrl+C here to stop.", flush=True)
     if show:
         webbrowser.open(address)

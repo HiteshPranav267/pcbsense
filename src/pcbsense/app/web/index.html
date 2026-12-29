@@ -16,7 +16,7 @@
     <button id="practice" type="button" hidden>Practice board</button>
     <button id="save-report" type="button">Save report</button>
     <button id="open" type="button" class="strong">Open your board</button>
-    <input id="file" type="file" accept=".kicad_pcb" hidden>
+    <input id="file" type="file" multiple hidden>
   </div>
 </header>
 
@@ -52,6 +52,7 @@
       <li><i class="k-fast"></i>fast signal</li>
       <li><i class="k-ground"></i>ground copper below</li>
       <li><i class="k-power"></i>power copper below</li>
+      <li hidden><i class="k-unnamed"></i>copper without a name</li>
       <li><i class="k-other"></i>other copper</li>
       <li><i class="k-gap"></i>problem</li>
     </ul>
@@ -78,11 +79,11 @@
       <p id="private"></p>
       <p><a href="https://github.com/HiteshPranav267/pcbsense/blob/main/docs/PCBSense_User_Manual.pdf">Manual (PDF)</a>
       <a href="https://github.com/HiteshPranav267/pcbsense">Code on GitHub</a></p>
-      <p>An early warning, not a sign-off. It looks for ground gaps, thin supply tracks and missing capacitors only. Run KiCad's own check too.</p>
+      <p>An early warning, not a sign-off. It looks for ground gaps, thin supply tracks and missing capacitors only. Run the design rule check of your board program too.</p>
     </footer>
   </aside>
 </main>
-<div id="drop" hidden><p>Let go to check this board</p></div>
+<div id="drop" hidden><p>Let go to check this board</p><p class="small">A .kicad_pcb file, or the Gerber files as a .zip or a folder</p></div>
 <div id="term" popover></div>
 <script type="module" src="app.js"></script>
 </body>

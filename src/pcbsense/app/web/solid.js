@@ -3,7 +3,7 @@
 // The layers are flat and parallel. So it is enough to draw them one after the other, the far
 // ones first, and near ones simply cover them (the "painter's algorithm"). Numbers, names and the
 // moving current lie on top as SVG, because text is hard to draw in WebGL.
-import { calm, make, nearestTrack, signalSpark, walkers } from "./board.js"
+import { areaAt, calm, make, nearestTrack, signalSpark, walkers } from "./board.js"
 import { LENS, beneath, cameraMatrix, eyePoint, fitDistance, layerHeights, measured, onLayer, project } from "./camera.js"
 
 const hex = (text) => [1, 3, 5].map((i) => parseInt(text.slice(i, i + 2), 16) / 255)
@@ -11,7 +11,7 @@ const hex = (text) => [1, 3, 5].map((i) => parseInt(text.slice(i, i + 2), 16) / 
 const NAMES = ["ground", "power", "other", "fast", "lead", "hole", "gap", "note", "picked", "edge"]
 const COLOURS = new Float32Array(["#2a68a6", "#7a5b1d", "#aab3ba", "#f2b632", "#c5cccd", "#061a30", "#ff5a4a", "#8fd0ff", "#f6f5ee", "#4d7ba8"].flatMap(hex))
 const colour = Object.fromEntries(NAMES.map((name, i) => [name, i]))
-const MASK = hex("#0d3259"), PART = hex("#3a4653")
+const MASK = hex("#0d3259"), PART = hex("#3a4653"), UNNAMED = hex("#5d7184")
 
 // ---- small programs for the graphics chip
 const HEAD = "#version 300 es\nprecision highp float; uniform mat4 view; uniform float z;"
@@ -176,6 +176,7 @@ export class SolidView {
       const corners = l.pads.flatMap((p) => this.#fan(p, 1))
       return {
         name: l.name, ground: this.#area(l.ground), power: this.#area(l.power),
+        unnamed: this.#area(l.unnamed.flatMap(([, , rings]) => rings)),
         pads: corners.length ? this.#mesh("flat", [["a", 2, this.#buffer(corners), 2, 0]], corners.length / 2) : null,
         tracks: this.#bars(tracks), dots: this.#bars(dots), holes: this.#bars(holes), marks: null,
       }
@@ -413,6 +414,7 @@ export class SolidView {
     const deepest = i === (this.eye.tilt > 0 ? this.layers.length - 1 : 0)
     this.#fill(this.sheet, z, [...MASK, deepest ? 0.96 : 0.55])
     this.#tracks(this.edge, z, 1.5)
+    this.#fill(layer.unnamed, z, [...UNNAMED, 0.9])
     this.#fill(layer.ground, z, [...COLOURS.slice(0, 3), 0.9])
     this.#fill(layer.power, z, [...COLOURS.slice(3, 6), 0.9])
     this.#tracks(layer.tracks, z, 0.8)
@@ -623,17 +625,22 @@ export class SolidView {
   #nearest(px, py) {
     const [width, height] = this.size, heights = this.heights, { scene } = this.data
     const eyeZ = eyePoint(this.eye)[2]
-    let best = null, least = 14
+    let best = null, least = 14, area = null, nearest = Infinity
     scene.layers.forEach((layer, i) => {
       const point = this.#shown(i) && onLayer(this.matrix, px, py, heights[i], width, height)
       if (!point) return
       const mm = (2 * project(this.matrix, [...point, heights[i]], width, height).depth) / LENS / height
-      const hit = nearestTrack(layer, scene.nets, point[0] + this.middle[0], this.middle[1] - point[1], 14 * mm)
-      if (!hit) return
+      const x = point[0] + this.middle[0], y = this.middle[1] - point[1]
+      const hit = nearestTrack(layer, scene.nets, x, y, 14 * mm)
+      if (!hit) {
+        const under = areaAt(layer, scene.nets, x, y), depth = Math.abs(eyeZ - heights[i])
+        if (under && depth < nearest) { nearest = depth; area = under }
+        return
+      }
       const pixels = hit.distance / mm + 0.001 * Math.abs(eyeZ - heights[i]) // the nearer layer wins a tie
-      if (pixels < least) { least = pixels; best = { net: hit.net, layer: layer.name } }
+      if (pixels < least) { least = pixels; best = { net: hit.net, layer: layer.name, at: hit.at } }
     })
-    return best
+    return best ?? area
   }
 
   pick(net, layerName) {

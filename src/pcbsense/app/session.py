@@ -6,6 +6,8 @@ code inside the browser. Either way the board stays on the user's computer.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import glob
 import json
 import re
@@ -17,10 +19,11 @@ from pcbsense import __version__
 from pcbsense.app import whatif
 from pcbsense.app.scene import board_scene, signal_routes
 from pcbsense.checks import run_checks
-from pcbsense.config import Config, GroundGapConfig, parse_config
+from pcbsense.config import Config, GerberConfig, GroundGapConfig, parse_config
 from pcbsense.model import Board
 from pcbsense.nets import display_name, is_ground, is_power, volts_from_name
-from pcbsense.parser import BoardError, parse_board
+from pcbsense.parser import BoardError, LayersUnclear, open_files, parse_board, rename
+from pcbsense.parser.fabrication import largest_unnamed
 from pcbsense.report.checklist import build_checklist
 from pcbsense.report.html_report import to_html
 
@@ -30,20 +33,49 @@ LIMITS = ("min_detour_mm", "long_run_mm", "high_severity_mm")
 class Session:
     def __init__(self, config: Config | None = None) -> None:
         self.base = config or Config()
-        self.board: Board | None = None
+        self.board: Board | None = None  # with the names the user gave
+        self.unnamed_board: Board | None = None  # as it was read
         self.config = self.base
         self.change = whatif.WhatIf()
 
     def open_text(self, name: str, text: str, choices: dict | None = None) -> dict:
         """Read a new board. If it cannot be read, the old one stays open."""
-        self.board = parse_board(text, Path(Path(name.replace("\\", "/")).name or "board"))
-        return self.check(choices or {})
+        return self._opened(parse_board(text, Path(_short(name))), choices or {})
+
+    def open_files(self, name: str, files: dict[str, str], choices: dict | None = None) -> dict:
+        """Read a set of files, sent as base64: Gerber and drill files, or a zip of them.
+
+        If the layers are not clear, the answer is a question instead of a result.
+        """
+        try:
+            data = {n: base64.b64decode(text, validate=True) for n, text in files.items()}
+        except binascii.Error:
+            raise BoardError("The files did not arrive in one piece. Try again.") from None
+        choices = choices or {}
+        layers = self._config(choices).gerber.layers
+        try:
+            board = open_files(_short(name), data, layers)
+        except LayersUnclear as question:
+            return {"question": str(question), "files": [
+                {"name": n, "layer": guess} for n, guess in question.files
+            ]}
+        return self._opened(board, choices)
+
+    def _opened(self, board: Board, choices: dict) -> dict:
+        before = self.board, self.unnamed_board
+        self.board = self.unnamed_board = board
+        try:
+            return self.check(choices)
+        except Exception:
+            self.board, self.unnamed_board = before
+            raise
 
     def check(self, choices: dict[str, Any]) -> dict:
         """Run the checks with the choices made on the page, and return all the page needs."""
         if self.board is None:
             raise BoardError("No board is open.")
         self.config = self._config(choices)
+        self.board = rename(self.unnamed_board, self.config.gerber.names)
         self.change = _change(choices.get("whatif") or {})
         board = whatif.apply(self.board, self.config, self.change)
         results = run_checks(board, self.config)
@@ -55,6 +87,10 @@ class Session:
                 "tracks": len(board.tracks), "vias": len(board.vias),
             },
             "warnings": board.warnings,
+            "gerber": board.from_gerber,
+            "names": self.config.gerber.names,
+            "unnamed": sorted(board.unnamed),
+            "largest": self._largest(),
             "scene": board_scene(board, self.config),
             "results": [asdict(result) for result in results],
             "routes": signal_routes(board, results),
@@ -90,8 +126,13 @@ class Session:
             rails.pop(net, None)
             if rail:
                 rails[net] = rail
+        given = choices.get("gerber") or {}
         config = replace(
             self.base,
+            gerber=GerberConfig(
+                {**self.base.gerber.names, **(given.get("names") or {})},
+                {**self.base.gerber.layers, **(given.get("layers") or {})},
+            ),
             nets=replace(
                 nets,
                 fast=[*nets.fast, *(glob.escape(n) for n in choices.get("fast") or [])],
@@ -101,6 +142,14 @@ class Session:
             power=replace(self.base.power, rails=rails),
         )
         return parse_config(asdict(config))  # the same type checks as for a settings file
+
+    def _largest(self) -> dict | None:
+        """The largest copper area without a name. The page asks if it is ground."""
+        found = largest_unnamed(self.board) if self.board.from_gerber else None
+        if found is None:
+            return None
+        net, place, area = found
+        return {"net": net, "place": place, "layer": place.split()[0], "area": round(area)}
 
     def _rails(self) -> list[dict]:
         """Every net that joins two parts or more, with what the user said about it."""
@@ -143,6 +192,10 @@ class Session:
             ),
             key=lambda n: (not n["fast"], n["label"].lower()),
         )
+
+
+def _short(name: str) -> str:
+    return Path(name.replace("\\", "/")).name or "board"
 
 
 def _change(data: dict[str, Any]) -> whatif.WhatIf:
@@ -191,6 +244,9 @@ def call(session: Session, action: str, data: dict[str, Any]) -> Any:
     """The few things the page may ask for."""
     if action == "open":
         return session.open_text(str(data["name"]), str(data["text"]), data.get("choices"))
+    if action == "open_files":
+        files = {str(n): str(text) for n, text in data["files"].items()}
+        return session.open_files(str(data["name"]), files, data.get("choices"))
     if action == "check":
         return session.check(data)
     if action == "report":

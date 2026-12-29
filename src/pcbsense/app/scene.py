@@ -15,8 +15,10 @@ from pcbsense.geometry import lines_only, pad_shape, polygon_parts
 from pcbsense.model import Board, CheckResult
 from pcbsense.nets import display_name, is_ground, is_power
 from pcbsense.network import layer_depths
+from pcbsense.parser.fabrication import place_on
 
 ON_PATH_MM = 0.02
+UNNAMED_MM2 = 5.0
 
 
 def _numbers(coords) -> list[float]:
@@ -39,6 +41,7 @@ def board_scene(board: Board, config: Config) -> dict:
     copper = Copper(board)
     nets = list(dict.fromkeys(
         [t.net for t in board.tracks] + [p.net for p in board.pads] + [v.net for v in board.vias]
+        + [s.net for s in board.copper_shapes if s.net in board.unnamed]
     ))
     number = {net: i for i, net in enumerate(nets)}
 
@@ -52,6 +55,11 @@ def board_scene(board: Board, config: Config) -> dict:
             "depth": round(depth[layer], 4),
             "ground": fills(layer, is_ground),
             "power": fills(layer, is_power),
+            # Gerber only: copper areas nobody has named yet, so that the user can tap them.
+            "unnamed": [
+                [number[net], place_on(shape, layer), _area(shape.simplify(0.01))]
+                for net, shape in _unnamed_areas(board, copper, layer)
+            ],
             "tracks": [
                 [number[t.net], round(t.width, 3), *_numbers(track_line(t).coords)]
                 for t in board.tracks if t.layer == layer
@@ -72,6 +80,7 @@ def board_scene(board: Board, config: Config) -> dict:
         "bounds": None if outline.is_empty else [round(v, 3) for v in outline.bounds],
         "outline": _area(outline.simplify(0.01)),
         "layers": layers,
+        "gerber": board.from_gerber,
         "holes": _holes(board, number),
         "parts": [
             {"ref": part.ref, "back": part.layer == "B.Cu", "ring": _numbers(part.body)}
@@ -89,6 +98,14 @@ def board_scene(board: Board, config: Config) -> dict:
             for net in nets
         ],
     }
+
+
+def _unnamed_areas(board: Board, copper: Copper, layer: str) -> list[tuple[str, BaseGeometry]]:
+    """Large areas without a name. Small ones are pads, and a click on a track finds those."""
+    nets = dict.fromkeys(s.net for s in board.copper_shapes
+                         if s.layer == layer and s.net in board.unnamed)
+    areas = [(net, copper.fills(layer, lambda other, net=net: other == net)) for net in nets]
+    return [(net, area) for net, area in areas if area.area >= UNNAMED_MM2]
 
 
 def _holes(board: Board, number: dict[str, int]) -> list[list[float]]:
