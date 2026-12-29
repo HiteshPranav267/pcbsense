@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="pcbsense-secret" content="{{SECRET}}">
+<title>PCBSense</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%230d3259' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23235c94' d='M0 9h6v7H0zM10 9h6v7h-6z'/%3E%3Cpath fill='%23f2b632' d='M0 5h16v2H0z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>PCBSense</h1>
+  <p id="intro">Finds places on a circuit board where a fast signal loses its way home.</p>
+  <div class="actions">
+    <button id="practice" type="button" hidden>Practice board</button>
+    <button id="save-report" type="button">Save report</button>
+    <button id="open" type="button" class="strong">Open your board</button>
+    <input id="file" type="file" accept=".kicad_pcb" hidden>
+  </div>
+</header>
+
+<main>
+  <section id="stage" aria-label="Board">
+   <div id="canvas">
+    <svg id="board" tabindex="0" role="application"
+      aria-label="Drawing of the board. Arrow keys move it, plus and minus zoom, 0 shows all."></svg>
+    <div id="where"><strong id="file-name"></strong><label id="layer-pick">Layer <select id="layer"></select></label></div>
+    <div id="zoom">
+      <button type="button" data-zoom="1.5" aria-label="Zoom in">+</button>
+      <button type="button" data-zoom="0.667" aria-label="Zoom out">−</button>
+      <button type="button" data-zoom="0" aria-label="Show the whole board">All</button>
+    </div>
+    <div id="card" hidden></div>
+    <div id="busy" hidden><span></span></div>
+   </div>
+   <div id="bar">
+    <div id="play">
+      <button id="send" type="button" class="strong">Send a signal</button>
+      <p id="story" aria-live="polite"></p>
+    </div>
+    <ul id="key">
+      <li><i class="k-fast"></i>fast signal</li>
+      <li><i class="k-ground"></i>ground copper below</li>
+      <li><i class="k-power"></i>power copper below</li>
+      <li><i class="k-other"></i>other copper</li>
+      <li><i class="k-gap"></i>no ground below</li>
+    </ul>
+   </div>
+  </section>
+
+  <aside>
+    <section id="guide" hidden aria-live="polite"></section>
+    <div id="notice" role="alert" hidden></div>
+    <p id="verdict"></p>
+    <div role="tablist" aria-label="Results">
+      <button role="tab" id="tab-problems" aria-controls="problems" aria-selected="true">Problems</button>
+      <button role="tab" id="tab-repair" aria-controls="repair" aria-selected="false" tabindex="-1">Try a repair</button>
+      <button role="tab" id="tab-settings" aria-controls="settings" aria-selected="false" tabindex="-1">Fast nets</button>
+      <button role="tab" id="tab-checklist" aria-controls="checklist" aria-selected="false" tabindex="-1">First power-on</button>
+    </div>
+    <div role="tabpanel" id="problems" aria-labelledby="tab-problems"></div>
+    <div role="tabpanel" id="repair" aria-labelledby="tab-repair" hidden></div>
+    <div role="tabpanel" id="settings" aria-labelledby="tab-settings" hidden></div>
+    <div role="tabpanel" id="checklist" aria-labelledby="tab-checklist" hidden></div>
+    <footer>
+      <p id="private"></p>
+      <p><a href="https://github.com/HiteshPranav267/pcbsense/blob/main/docs/PCBSense_User_Manual.pdf">Manual (PDF)</a>
+      <a href="https://github.com/HiteshPranav267/pcbsense">Code on GitHub</a></p>
+      <p>An early warning, not a sign-off. It looks for ground gaps only. Run KiCad's own check too.</p>
+    </footer>
+  </aside>
+</main>
+<div id="drop" hidden><p>Let go to check this board</p></div>
+<div id="term" popover></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

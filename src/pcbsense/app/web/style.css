@@ -1,0 +1,165 @@
+/* The colours of the manual: blue solder mask, gold tracks, white printing. */
+@font-face { font-family: Fira; src: url(fonts/fira-Regular.woff2); font-weight: 400 }
+@font-face { font-family: Fira; src: url(fonts/fira-SemiBold.woff2); font-weight: 600 }
+@font-face { font-family: Fira; src: url(fonts/fira-ExtraBold.woff2); font-weight: 800 }
+
+:root {
+  --mask: #0d3259; --copper: #2a68a6; --deep: #061a30; --gold: #f2b632; --lead: #c5cccd;
+  --silk: #f6f5ee; --red: #ff5a4a; --ink: #14181d; --soft: #55606b; --paper: #fff; --tint: #e8eff7;
+  --line: #ccd6e0;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100% }
+body {
+  margin: 0; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  font: 400 1rem/1.5 Fira, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper);
+}
+h1, h2, h3, p, ul { margin: 0 }
+ul { padding: 0; list-style: none }
+
+/* ---- buttons */
+button, select, input[type=search] {
+  font: 600 .95rem/1.2 Fira, "Segoe UI", sans-serif; color: var(--mask); background: var(--paper);
+  border: 2px solid var(--mask); border-radius: 0; padding: .55rem .8rem; min-height: 2.75rem;
+}
+button { cursor: pointer }
+button:hover { background: var(--tint) }
+button:disabled { opacity: .5; cursor: default }
+.strong { background: var(--gold); border-color: var(--gold); color: var(--ink) }
+.strong:hover { background: #ffc84d }
+:focus-visible { outline: 3px solid var(--copper); outline-offset: 2px }
+header :focus-visible, #stage :focus-visible { outline-color: var(--silk) }
+#board:focus-visible { outline-offset: -4px }
+.link, .term { border: 0; padding: 0; min-height: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: .2em }
+.link { color: #1a5590 }
+.term { text-decoration-style: dotted; text-decoration-thickness: 2px; text-decoration-color: var(--copper); cursor: help }
+.link:hover, .term:hover { background: none; color: var(--copper) }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem }
+
+/* ---- top */
+header { background: var(--mask); color: var(--silk); display: flex; align-items: center; gap: .4rem 1.2rem; padding: .6rem 1.2rem; flex-wrap: wrap }
+h1 { font-weight: 800; font-size: 1.6rem; line-height: 1 }
+header p { flex: 1 1 16rem; line-height: 1.3 }
+header button:not(.strong) { background: transparent; color: var(--silk); border-color: #5f86ad }
+header button:not(.strong):hover { background: #1b4675 }
+
+/* ---- the board */
+main { display: grid; grid-template-columns: minmax(0, 1fr) 27rem; min-height: 0 }
+#stage { display: flex; flex-direction: column; background: var(--deep); color: var(--silk); min-height: 0 }
+#canvas { position: relative; flex: 1; min-height: 0; overflow: hidden }
+#bar { padding: .8rem 1rem .7rem; display: grid; gap: .6rem; border-top: 1px solid #1f456d }
+#board { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab }
+#board:active { cursor: grabbing }
+#board path { stroke-linecap: round; stroke-linejoin: round }
+.outline { fill: var(--mask) }
+.ground { fill: var(--copper) }
+.power { fill: #7a5b1d }
+.pad { fill: var(--lead) }
+.slow, .fast, .other, .gap, .note, .picked path, .way-out, .way-back { fill: none }
+.slow { stroke: #8fa9c2 }
+.other { stroke: #aab3ba }
+.fast { stroke: var(--gold) }
+.gap { stroke: var(--red); stroke-width: max(calc(5 * var(--px)), .3px) }
+.note { stroke: #8fd0ff; stroke-width: calc(3 * var(--px)) }
+.picked path { stroke: var(--silk); stroke-width: calc(6 * var(--px)); opacity: .75 }
+.mark { cursor: pointer }
+.mark circle { fill: var(--red); stroke: var(--deep); stroke-width: 2.5 }
+.mark.low circle, .mark.info circle { fill: #a9cdea }
+.mark text { fill: var(--ink); font: 800 16px Fira, sans-serif; text-anchor: middle }
+.way-out { stroke: #fff; stroke-width: calc(3.5 * var(--px)) }
+.way-back { stroke: #ff9d92; stroke-width: calc(2.5 * var(--px)) }
+.moving { pointer-events: none }
+.spark { fill: #fff; stroke: var(--gold); stroke-width: .4 }
+.walker circle { fill: var(--silk); stroke: var(--deep); stroke-width: 1.5 }
+.walker path { fill: none; stroke: var(--ink); stroke-width: 2.4 }
+.walker .legs { stroke: var(--lead) }
+
+#where { position: absolute; left: 0; top: 0; padding: .5rem 1rem; background: rgb(6 26 48 / .85); display: flex; gap: .3rem 1rem; align-items: center; flex-wrap: wrap; pointer-events: none }
+#where > * { pointer-events: auto }
+#where select { min-height: 2.2rem; padding: .2rem .4rem; background: var(--mask); color: var(--silk); border-color: #5f86ad }
+#zoom { position: absolute; right: 1rem; top: .8rem; display: grid; gap: .3rem }
+#zoom button { background: var(--mask); color: var(--silk); border-color: #5f86ad; min-width: 2.75rem; padding: .3rem }
+#card { position: absolute; left: 1rem; top: 4rem; width: min(20rem, calc(100% - 6rem)); background: var(--silk); color: var(--ink); padding: .9rem 1rem 1rem; border-left: 5px solid var(--gold) }
+#card p { margin: .2rem 0 .7rem }
+#card strong { overflow-wrap: anywhere; padding-right: 2rem; display: block }
+.close { position: absolute; right: 0; top: 0; border: 0; background: none; font-size: 1.4rem; min-width: 2.75rem }
+#play { display: flex; gap: .7rem 1rem; align-items: center }
+#send { font-size: 1.1rem; padding: .7rem 1.2rem; flex: none }
+#story { max-width: 44rem; min-height: 3rem; display: flex; align-items: center }
+#key { display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-size: .88rem }
+#key i { display: inline-block; width: 1.1rem; height: .5rem; margin-right: .4rem; vertical-align: .1em }
+.k-fast { background: var(--gold) } .k-ground { background: var(--copper) } .k-other { background: #aab3ba } .k-power { background: #7a5b1d } .k-gap { background: var(--red) }
+#busy { position: absolute; inset: 0; background: rgb(6 26 48 / .72); display: grid; place-content: center }
+#busy span { background: var(--silk); color: var(--ink); padding: .8rem 1.2rem; font-weight: 600 }
+#busy span::after { content: "..." }
+
+/* ---- the side */
+aside { overflow-y: auto; padding: 1.1rem 1.3rem 1.5rem; display: flex; flex-direction: column; gap: 1rem; border-left: 1px solid var(--line) }
+#guide { background: var(--tint); padding: 1rem 1.1rem; border-left: 5px solid var(--gold); position: sticky; top: -1.1rem; z-index: 2; flex: none }
+#guide h2 { font-weight: 800; font-size: 1.3rem; line-height: 1.2; margin: .5rem 0 .3rem }
+#guide .strong { display: block; margin-top: .7rem }
+#guide .link { margin-top: .7rem; font-size: .9rem }
+.steps { display: flex; gap: .35rem }
+.steps i { flex: 1; height: .4rem; background: #bccddd }
+.steps .past { background: var(--copper) } .steps .now { background: var(--gold) }
+#verdict { font-weight: 800; font-size: 1.3rem; line-height: 1.25 }
+#verdict.bad { color: #b3211a } #verdict.good { color: #17663a } #verdict.unsure { color: #8a4b00 }
+#notice, .note { stroke: none; background: #fdf1d3; border-left: 5px solid var(--gold); padding: .7rem .9rem }
+[role=tablist] { display: flex; border-bottom: 2px solid var(--mask); gap: .15rem }
+[role=tab] { border: 0; padding: .5rem .65rem; background: none; color: var(--soft); flex: auto; font-size: .92rem }
+[role=tab][aria-selected=true] { background: var(--mask); color: var(--silk) }
+[role=tabpanel] { display: grid; gap: .8rem; align-content: start }
+[role=tabpanel] > button { justify-self: start }
+[role=tabpanel] h3 { font-size: 1rem; font-weight: 600; color: var(--mask); margin-top: .4rem }
+.small, small { font-size: .88rem; color: var(--soft) }
+small { display: block; font-weight: 400 }
+details { border-bottom: 1px solid var(--line); padding-bottom: .7rem }
+.more { border: 0; padding: 0 }
+.more summary { font-weight: 400; color: #1a5590; min-height: 2.2rem }
+details > * + * { margin-top: .6rem }
+details h3 + p { margin-top: .1rem }
+summary { cursor: pointer; font-weight: 600; min-height: 2.75rem; display: flex; gap: .7rem; align-items: center; overflow-wrap: anywhere }
+summary span { min-width: 0 }
+.no { flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-content: center; background: var(--red); color: var(--ink); font-weight: 800 }
+.no.info, .no.low { background: #a9cdea }
+.row { display: flex; align-items: center; gap: .7rem; justify-content: space-between }
+.row span { overflow-wrap: anywhere }
+.slider { flex-wrap: wrap; gap: .1rem .7rem }
+.slider label { flex: 1 1 100% }
+input[type=range] { flex: 1; height: 2.4rem; accent-color: var(--mask); min-width: 8rem }
+output { font-weight: 600; min-width: 4.2rem; text-align: right; font-variant-numeric: tabular-nums }
+input[type=search] { width: 100%; font-weight: 400 }
+input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--mask); flex: none; margin: .15rem 0 0 }
+.nets { max-height: 22rem; overflow-y: auto; border-block: 1px solid var(--line) }
+.nets label, .ticks label { display: flex; gap: .7rem; padding: .45rem .2rem; cursor: pointer }
+.nets li + li { border-top: 1px solid var(--line) }
+.nets span { min-width: 0; overflow-wrap: anywhere }
+.ticks :checked + span { color: var(--soft); text-decoration: line-through }
+footer { margin-top: auto; padding-top: 1rem; font-size: .88rem; color: var(--soft); display: grid; gap: .3rem }
+footer a { color: #1a5590; margin-right: 1rem }
+
+#drop { position: fixed; inset: 0; background: rgb(13 50 89 / .92); color: var(--silk); display: grid; place-content: center; font-size: 1.8rem; font-weight: 800; pointer-events: none; z-index: 5 }
+#term { max-width: 24rem; border: 0; border-left: 5px solid var(--gold); padding: 1rem 1.2rem; background: var(--mask); color: var(--silk) }
+#term::backdrop { background: rgb(6 26 48 / .35) }
+#term strong { font-weight: 800; font-size: 1.15rem }
+
+@media (max-width: 60rem) {
+  html, body { height: auto }
+  body { display: block }
+  main { display: flex; flex-direction: column }
+  #stage { height: min(86vh, 40rem) }
+  aside { display: contents }
+  aside > * { margin: .5rem 1rem }
+  #guide { order: -1; margin: 0; top: 0 }
+}
+@media (max-width: 40rem) {
+  header { padding: .6rem 1rem }
+  header p { flex-basis: 100%; order: 3; font-size: .95rem }
+  header .actions { margin-left: auto }
+  #save-report { display: none }
+  #play { flex-direction: column; align-items: stretch; gap: .3rem }
+  #story { font-size: .95rem; min-height: 4.4rem; align-items: start }
+  [role=tab] { padding-inline: .3rem; font-size: .88rem }
+  #where { max-width: calc(100% - 5rem) }
+}

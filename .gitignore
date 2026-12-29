@@ -26,3 +26,4 @@ docs/manual/*.log
 docs/manual/*.out
 docs/manual/*.toc
 docs/manual/*.pdf
+_site/

@@ -1,0 +1,157 @@
+"""One open board and the user's choices. Knows nothing about the web.
+
+`pcbsense open` calls it through a small local server. The web page on GitHub calls the same
+code inside the browser. Either way the board stays on the user's computer.
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+from dataclasses import asdict, replace
+from pathlib import Path
+from typing import Any
+
+from pcbsense import __version__
+from pcbsense.app import whatif
+from pcbsense.app.scene import board_scene, signal_routes
+from pcbsense.checks import run_checks
+from pcbsense.config import Config, GroundGapConfig, parse_config
+from pcbsense.model import Board
+from pcbsense.nets import display_name
+from pcbsense.parser import BoardError, parse_board
+from pcbsense.report.checklist import build_checklist
+from pcbsense.report.html_report import to_html
+
+LIMITS = ("min_detour_mm", "long_run_mm", "high_severity_mm")
+
+
+class Session:
+    def __init__(self, config: Config | None = None) -> None:
+        self.base = config or Config()
+        self.board: Board | None = None
+        self.config = self.base
+        self.change = whatif.WhatIf()
+
+    def open_text(self, name: str, text: str, choices: dict | None = None) -> dict:
+        """Read a new board. If it cannot be read, the old one stays open."""
+        self.board = parse_board(text, Path(Path(name.replace("\\", "/")).name or "board"))
+        return self.check(choices or {})
+
+    def check(self, choices: dict[str, Any]) -> dict:
+        """Run the checks with the choices made on the page, and return all the page needs."""
+        if self.board is None:
+            raise BoardError("No board is open.")
+        self.config = self._config(choices)
+        self.change = _change(choices.get("whatif") or {})
+        board = whatif.apply(self.board, self.config, self.change)
+        results = run_checks(board, self.config)
+        return {
+            "version": __version__,
+            "file": self.board.path.name,
+            "facts": {
+                "layers": len(board.copper_layers), "nets": len(board.nets),
+                "tracks": len(board.tracks), "vias": len(board.vias),
+            },
+            "warnings": board.warnings,
+            "scene": board_scene(board, self.config),
+            "results": [asdict(result) for result in results],
+            "routes": signal_routes(board, results),
+            "checklist": [
+                asdict(section) for section in build_checklist(board, results, self.config)
+            ],
+            "nets": self._net_states(results),
+            "limits": {key: getattr(self.config.ground_gap, key) for key in LIMITS},
+            "normal_limits": {key: getattr(GroundGapConfig(), key) for key in LIMITS},
+            "clearance": max(
+                (z.clearance for z in self.board.zones if z.fills and not z.is_teardrop),
+                default=None,
+            ),
+            "whatif": bool(self.change),
+        }
+
+    def report(self) -> str:
+        """The HTML report. It is always about the real board, never about a tried-out repair."""
+        if self.board is None:
+            raise BoardError("No board is open.")
+        return to_html(self.board, run_checks(self.board, self.config), self.config)
+
+    def settings(self) -> str:
+        return to_toml(self.config)
+
+    def _config(self, choices: dict[str, Any]) -> Config:
+        limits = {k: float(v) for k, v in (choices.get("limits") or {}).items() if k in LIMITS}
+        nets = self.base.nets
+        config = replace(
+            self.base,
+            nets=replace(
+                nets,
+                fast=[*nets.fast, *(glob.escape(n) for n in choices.get("fast") or [])],
+                ignore=[*nets.ignore, *(glob.escape(n) for n in choices.get("ignore") or [])],
+            ),
+            ground_gap=replace(self.base.ground_gap, **limits),
+        )
+        return parse_config(asdict(config))  # the same type checks as for a settings file
+
+    def _net_states(self, results: list) -> list[dict]:
+        """Every routed signal, and whether it was checked. Fast ones first."""
+        fast = {net.name: net for result in results for net in result.checked_nets}
+        length: dict[str, float] = {}
+        for track in self.board.tracks:
+            dx, dy = track.end[0] - track.start[0], track.end[1] - track.start[1]
+            length[track.net] = length.get(track.net, 0.0) + (dx * dx + dy * dy) ** 0.5
+        return sorted(
+            (
+                {
+                    "name": net, "label": display_name(net), "fast": net in fast,
+                    "reason": fast[net].reason if net in fast else "",
+                    "confidence": fast[net].confidence if net in fast else "",
+                    "length": round(mm, 1),
+                }
+                for net, mm in length.items() if net
+            ),
+            key=lambda n: (not n["fast"], n["label"].lower()),
+        )
+
+
+def _change(data: dict[str, Any]) -> whatif.WhatIf:
+    clearance = data.get("clearance")
+    return whatif.WhatIf(
+        frozenset((str(net), str(layer)) for net, layer in data.get("removed") or []),
+        None if clearance is None else min(max(float(clearance), 0.05), 2.0),
+    )
+
+
+def to_toml(config: Config) -> str:
+    """Only what differs from the defaults, in the form that `--config` reads."""
+    normal, given = asdict(Config()), asdict(config)
+    lines = ["# Saved by PCBSense. Use it with: pcbsense check board.kicad_pcb --config THIS_FILE"]
+    tables: list[str] = []
+    for section, values in given.items():
+        changed = {k: v for k, v in values.items() if v != normal[section][k]}
+        plain = [f"{k} = {_toml(v)}" for k, v in changed.items() if not isinstance(v, dict)]
+        if plain:
+            tables += ["", f"[{section}]", *plain]
+        for key, table in changed.items():
+            if isinstance(table, dict):
+                tables += ["", f"[{section}.{key}]"]
+                tables += [f"{_toml(k)} = {_toml(v)}" for k, v in table.items()]
+    return "\n".join([*lines, *(tables or ["# Everything is at its normal value."])]) + "\n"
+
+
+def _toml(value: Any) -> str:
+    # A JSON string, number, true/false or list of strings is also valid TOML.
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
+def call(session: Session, action: str, data: dict[str, Any]) -> Any:
+    """The few things the page may ask for."""
+    if action == "open":
+        return session.open_text(str(data["name"]), str(data["text"]), data.get("choices"))
+    if action == "check":
+        return session.check(data)
+    if action == "report":
+        return {"text": session.report()}
+    if action == "settings":
+        return {"text": session.settings()}
+    raise BoardError(f"Unknown action: {action}")

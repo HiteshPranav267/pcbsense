@@ -54,6 +54,8 @@ class Zone:
     fills: tuple[CopperPolygon, ...]
     fill_enabled: bool = True
     is_teardrop: bool = False
+    clearance: float = 0.5  # KiCad's own default for a new zone
+    min_thickness: float = 0.25
 
 
 @dataclass(frozen=True)
@@ -149,6 +151,7 @@ class Finding:
     related_nets: list[str] = field(default_factory=list)
     # Drawing data for the report. Each entry is a list of points in mm.
     gap_paths: list[list[Point]] = field(default_factory=list)
+    return_paths: list[list[Point]] = field(default_factory=list)  # one for each gap path
     reference_layers: list[str] = field(default_factory=list)
 
 

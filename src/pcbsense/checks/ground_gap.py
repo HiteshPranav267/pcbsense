@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
-from shapely.ops import split
+from shapely.ops import split, substring
 
 from pcbsense.checks import ground_gap_text as text
 from pcbsense.config import Config, GroundGapConfig
@@ -283,6 +283,42 @@ def detour_around(line: LineString, void: BaseGeometry) -> float:
 
     The hole is cut along the track, and s is the farthest point of the hole on each side.
     """
+    sides = _sides(line, void)
+    return 2 * min(reach for reach, _ in sides) if sides else 0.0
+
+
+def return_path(line: LineString, void: BaseGeometry) -> LineString:
+    """A drawing of the way around the hole on its shorter side, for the reports.
+
+    It is the shape a tight string takes, from one end of the uncovered track to the other.
+    The number in the report comes from `detour_around`, not from this line.
+    """
+    sides = _sides(line, void)
+    if not sides:
+        return line
+    piece = min(sides, key=lambda side: side[0])[1]
+    ring = piece.union(line).convex_hull.exterior
+    if ring is None or ring.is_empty:
+        return line
+    a, b = (ring.project(Point(line.coords[i])) for i in (0, -1))
+    low, high = min(a, b), max(a, b)
+    one = list(substring(ring, low, high).coords)
+    other = (
+        list(substring(ring, high, ring.length).coords) + list(substring(ring, 0, low).coords)[1:]
+    )
+    if a > b:
+        one.reverse()
+    else:
+        other.reverse()
+    ways = [LineString([line.coords[0], *way, line.coords[-1]]) for way in (one, other)]
+    return max(ways, key=lambda way: way.hausdorff_distance(line)).simplify(0.01)
+
+
+def _sides(line: LineString, void: BaseGeometry) -> list[tuple[float, Polygon]]:
+    """The part of the hole on each side of the track, and how far it reaches.
+
+    Empty when the hole does not lie on both sides.
+    """
     reach = max(void.length, 1.0)
     points = list(line.coords)
     first = _extend(points[1], points[0], reach)
@@ -292,21 +328,21 @@ def detour_around(line: LineString, void: BaseGeometry) -> float:
     ahead = line.interpolate(min(0.5 * line.length + 0.01, line.length))
     length = math.hypot(ahead.x - middle.x, ahead.y - middle.y)
     if length == 0:
-        return 0.0
+        return []
     step = 0.01 / length
     nx, ny = -(ahead.y - middle.y) * step, (ahead.x - middle.x) * step
     pieces = [
         part for hole in polygon_parts(void) for part in polygon_parts(split(hole, cutter))
     ]
-    reaches = []
+    sides = []
     for sign in (1, -1):
         probe = Point(middle.x + sign * nx, middle.y + sign * ny)
         side = next((p for p in pieces if p.covers(probe)), None)
         if side is None:
-            return 0.0
+            return []
         corners = shapely.points(shapely.get_coordinates(side.exterior))
-        reaches.append(float(shapely.distance(corners, line).max()))
-    return 2 * min(reaches)
+        sides.append((float(shapely.distance(corners, line).max()), side))
+    return sides
 
 
 def _extend(
@@ -430,6 +466,7 @@ def _gap_finding(group: list[Gap], board: Board, planes: _Planes, config: Config
         fix=text.gap_fix(cause, covered_by, len(board.copper_layers)),
         bench_test=text.gap_test(worst.net.name, rise),
         gap_paths=[_coords(gap.line) for gap in group],
+        return_paths=[_coords(return_path(gap.line, gap.void)) for gap in group],
         reference_layers=list(worst.references),
     )
 

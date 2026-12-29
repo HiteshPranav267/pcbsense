@@ -1,4 +1,4 @@
-"""Command line: `pcbsense info` and `pcbsense check`."""
+"""Command line: `pcbsense open`, `pcbsense info` and `pcbsense check`."""
 
 from __future__ import annotations
 
@@ -27,6 +27,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"pcbsense {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
+    page = commands.add_parser("open", help="look at a board in your browser and try repairs")
+    page.add_argument("board", type=Path, nargs="?", help="a .kicad_pcb file (or drop one later)")
+    page.add_argument("--config", type=Path, help="settings file (.toml)")
+    page.add_argument("--port", type=int, default=0, help="use this port instead of a free one")
+    page.add_argument("--no-browser", action="store_true", help="do not start the browser")
+
     info = commands.add_parser("info", help="show what is in a board file")
     info.add_argument("board", type=Path, help="a .kicad_pcb file")
 
@@ -52,11 +58,18 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "info":
             print(board_info(load_board(args.board)))
             return EXIT_OK
+        if args.command == "open":
+            from pcbsense.app.server import serve
+
+            if args.board is not None:
+                load_board(args.board)  # a wrong path should fail here, not in the browser
+            serve(load_config(args.config), args.board, args.port, not args.no_browser)
+            return EXIT_OK
         return _check(args)
     except (BoardError, ConfigError) as error:
         print(f"error: {error}", file=sys.stderr)
     except OSError as error:
-        print(f"error: cannot write the report: {error}", file=sys.stderr)
+        print(f"error: {error}", file=sys.stderr)
     return EXIT_ERROR
 
 

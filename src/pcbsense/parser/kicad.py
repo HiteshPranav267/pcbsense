@@ -77,6 +77,11 @@ def load_board(path: str | Path) -> Board:
         raise BoardError(f"File not found: {path}") from None
     except (OSError, UnicodeDecodeError) as error:
         raise BoardError(f"Cannot read {path}: {error}") from None
+    return parse_board(text, path)
+
+
+def parse_board(text: str, path: Path) -> Board:
+    """Build a board from the text of a file. `path` is only used for its name."""
     try:
         root = parse(text)
     except SExprError as error:
@@ -262,6 +267,9 @@ def _zone(node: Node, nets: _Nets, copper: list[str]) -> Zone | None:
     fill = child(node, "fill")
     attributes = child(node, "attr")
     outline = child(node, "polygon")
+    connect = child(node, "connect_pads")
+    clearance = number(connect, "clearance") if connect else None
+    thickness = number(node, "min_thickness")
     return Zone(
         net=net,
         name=value(node, "name", "") or "",
@@ -270,6 +278,8 @@ def _zone(node: Node, nets: _Nets, copper: list[str]) -> Zone | None:
         fills=tuple(fills),
         fill_enabled=fill is not None and len(fill) > 1 and fill[1] == "yes",
         is_teardrop=bool(attributes and child(attributes, "teardrop")),
+        clearance=0.5 if clearance is None else clearance,
+        min_thickness=0.25 if thickness is None else thickness,
     )
 
 
