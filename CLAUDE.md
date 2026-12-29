@@ -15,8 +15,12 @@ reports, validation on 13 KiCad demo boards, README and CI.
 page for GitHub Pages with Python in the browser (Pyodide, copied into the site). It draws the return current, tries
 repairs on a copy of the board (`app/whatif.py`), and re-checks when KiCad saves. The board file is never written.
 
-Next: independent boards for
-validation, then version 2.
+**Power check (29 December 2026, version 2 part 1).** Track width (IPC-2221) and voltage drop, from currents the user
+gives per part (`[power.rails]` or the Currents tab). `network.py` solves the copper of a net as resistors. Without
+currents it says "not checked".
+
+Next, one at a time, each after Hitesh's go-ahead: decoupling distance, 3D view, part limits entered by the user, heat
+estimate, Gerber input. Independent boards for validation are still missing.
 
 The parser is our own: kiutils 1.4.8 and kicadfiles 1.0.5 both crash on KiCad 10 files.
 

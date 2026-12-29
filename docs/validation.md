@@ -73,3 +73,19 @@ These boards were used while tuning the net-name rules, so they are not an indep
 - Boards PCBSense was not tuned on, from student and hobby projects.
 - A measured case: a board with a known gap, and a scope picture before and after the fix.
 - A native KiCad 11 file. The demo files in 11.0.0-rc1 are still in the KiCad 10 format.
+
+## Supply tracks (29 December 2026)
+
+There is no list of findings here. The check needs the current of each part, and for these boards nobody has written it
+down. Making up currents would only give made-up findings.
+
+What could be checked is whether the copper is joined up correctly, because the current can only be right if that is:
+
+- For 1021 nets on the 13 boards, the pins that the resistor network joins were compared with a second method that merges
+  all copper shapes and does not use the network. Left out: nets with more than 60 pads, and on the Jetson board all nets
+  that are not power. **They agree on all 1021.** An earlier version differed on 5, which is how two mistakes were found.
+- Slanted strips of zone copper, at four angles and two widths, come out within 0.3 % of length over width.
+- With test currents, the largest supply nets (up to about 68,000 resistors) are worked out in 2 to 6 seconds on a
+  laptop, and the Jetson board as a whole takes about 22 seconds in the browser.
+
+Not done: a comparison with a commercial solver, and a measurement on a real board.

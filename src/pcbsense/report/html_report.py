@@ -6,6 +6,7 @@ from collections import Counter
 from html import escape
 
 from pcbsense import __version__
+from pcbsense.checks.power import CHECK_NAME as POWER_CHECK
 from pcbsense.checks.power_text import current, drop_range
 from pcbsense.config import Config
 from pcbsense.model import Board, CheckResult, CheckStatus, Finding
@@ -186,6 +187,13 @@ def to_html(board: Board, results: list[CheckResult], config: Config) -> str:
     warnings = "".join(f'<p class="notice">{escape(w)}</p>' for w in board.warnings)
     status = ""
     for result in results:
+        if result.name == POWER_CHECK and not config.power.rails:
+            # Nothing is wrong. The user has just not told it the currents.
+            status += (
+                f'<p class="soft">{escape(result.name)}: {result.status}. No currents were '
+                "given (see [power] in the settings).</p>"
+            )
+            continue
         muted = f" {result.muted} muted finding(s) are not shown." if result.muted else ""
         notes = "".join(f"<p>{escape(note)}</p>" for note in result.notes)
         css = "" if result.status is CheckStatus.CHECKED and not notes else ' class="notice"'

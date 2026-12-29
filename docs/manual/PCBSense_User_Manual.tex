@@ -56,7 +56,7 @@ You only forgot a command & \go{ch:quick}{Appendix} \\
 Thank you for using PCBSense. This book shows you how to set it up, how to check a board, and what to do with the result. You do not need to know how the program works inside.
 
 \section{What PCBSense Does}
-You give PCBSense a finished KiCad board. It finds the fast signals and looks at the ground copper under them. Where that copper is missing, it tells you \textbf{what is wrong, why it matters, how to fix it, and how to test it} once the board is built.
+You give PCBSense a finished KiCad board. It finds the fast signals and looks at the ground copper under them. It also works out whether your supply tracks are wide enough, if you say how much current flows. For every problem, it tells you \textbf{what is wrong, why it matters, how to fix it, and how to test it} once the board is built.
 
 \begin{figure}[H]
 \centering
@@ -112,7 +112,7 @@ A large loop makes the signal ring, picks up noise and radiates. KiCad's own des
 \end{itemize}
 
 \section{What It Does Not Do}
-\notebox{Important.}{PCBSense is an early warning and not a sign-off. It looks for ground gaps only. It does not check track width, decoupling, heat or whether your circuit works. Run KiCad's design rule check as well.}
+\notebox{Important.}{PCBSense is an early warning and not a sign-off. It looks for ground gaps and thin supply tracks only. It does not check decoupling, the heat of parts or whether your circuit works. Run KiCad's design rule check as well.}
 
 \Needspace{230pt}
 \section{Words Used in This Book}
@@ -128,6 +128,8 @@ Ground plane & A copper layer that is mostly solid and connected to ground \\
 Zone & An area in KiCad that is to be filled with copper \\
 Slot & A long, narrow gap in a plane \\
 Clearance & The empty ring that KiCad leaves around a pad or via \\
+Supply net & The copper that brings power to the parts, such as \code{+5V} \\
+Voltage drop & The voltage that is lost in a track, because the track is a small resistor \\
 Via & A small plated hole that connects copper layers \\
 Finding & One problem in the report \\
 Terminal & A window in which you type commands. On Windows it is called PowerShell \\
@@ -275,9 +277,9 @@ Both start with a practice board that has two mistakes. A short tour at the top 
 \pinat{1}{0.80,1.045}{0.90,0.985}
 \pinright[0.97]{2}{0.843}
 \pinright[0.985]{3}{0.632}
-\pinright[0.985]{4}{0.566}
+\pinright[0.985]{4}{0.561}
 \pinleft[0.005]{5}{0.888}
-\pinat{6}{0.50,1.045}{0.392,0.592}
+\pinat{6}{0.50,1.045}{0.392,0.568}
 \pinleft[0.012]{7}{0.083}
 \end{shot}
 \caption{The page with the practice board.}
@@ -291,7 +293,7 @@ Both start with a practice board that has two mistakes. A short tour at the top 
 \row{page}{1} & Open your board & Choose a \code{.kicad_pcb} file. You can also drop it anywhere on the page \\
 \row{page}{2} & Tour & Five short steps. Words with a dotted line explain themselves when you click them \\
 \row{page}{3} & Result & How many problems there are \\
-\row{page}{4} & Tabs & The problems, the repairs, the list of fast nets, and a list for the first power-on \\
+\row{page}{4} & Tabs & The problems, the repairs, the fast nets, the currents, and a list for the first power-on \\
 \row{page}{5} & Layer & Which layer you look at. The ground copper below it is shown in blue \\
 \row{page}{6} & Marker & One problem. Click it to read about it \\
 \row{page}{7} & Send a signal & Shows the current on its way out and back \\
@@ -330,6 +332,25 @@ The board is checked again after every change. \emph{Undo all} brings the real b
 \section{Say Which Nets Are Fast}
 Under \emph{Fast nets}, tick every net that switches quickly and untick those that do not. You can also click a track on the board. \emph{Save these settings} writes a \code{pcbsense.toml} file that works with the commands in \go{ch:commands}{Chapter} too.
 
+\Needspace{330pt}
+\section{Enter the Currents}
+\label{sec:currents}
+A thin supply track gets hot, and the chip at its end gets too little voltage. PCBSense can work this out, but the board file does not say how much current flows. Only you know that.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\textwidth]{figures/page_currents.png}
+\caption{The practice board for currents. The red +5V track is too thin for 2 A.}
+\end{figure}
+
+\begin{enumerate}
+\item Open the tab \emph{Currents} and click a supply net. \emph{Show me on a practice board} fills in an example.
+\item Choose the part the power comes from: a connector or a regulator.
+\item Type how much each part takes \textbf{at most}, in milliamps. The data sheet calls this the maximum supply current. For a motor or a lamp, use the current it really draws. You can leave small parts empty.
+\item If the name of the net does not show its voltage, type that as well.
+\end{enumerate}
+Under the list you see how much voltage each part loses. Tracks with a problem turn red. Press \emph{Try a wider track} and move the slider until the problem is gone. PCBSense also says if the wider track comes too close to another one.
+
 \section{Keep It Open While You Work}
 Start the page with the name of your board:
 \begin{cmd}
@@ -354,6 +375,8 @@ demo.kicad_pcb
      F.Cu at (36.0, 16.5): 1.2 mm of track without a plane, return path detour 20 mm or more
   2. [high, medium confidence] /SPI_CLK crosses a row of pad or via clearances
      F.Cu at (18.0, 31.0): 0.9 mm of track without a plane, return path detour roughly 10 mm
+  Supply tracks: not checked. No currents were given.
+    List them under [power.rails] in a settings file. See examples/pcbsense.toml.
 Wrote report.html
 \end{out}
 The terminal shows the short version. The full report is in the file \code{report.html}. Open it with a double click, or type \code{start report.html} on Windows.
@@ -362,12 +385,12 @@ The terminal shows the short version. The full report is in the file \code{repor
 \begin{figure}[H]
 \centering
 \begin{shot}{top}{0.86}{figures/report_top.png}
-\pinleft[0.015]{1}{0.944}
-\pinleft[0.015]{2}{0.868}
-\pinright[0.70]{3}{0.818}
-\pinleft[0.015]{4}{0.781}
-\pinat{5}{0.50,0.52}{0.573,0.462}
-\pinleft[0.015]{6}{0.030}
+\pinleft[0.015]{1}{0.946}
+\pinleft[0.015]{2}{0.872}
+\pinright[0.70]{3}{0.824}
+\pinleft[0.015]{4}{0.788}
+\pinat{5}{0.50,0.503}{0.573,0.447}
+\pinleft[0.015]{6}{0.029}
 \end{shot}
 \caption{The top of the report for the example board.}
 \end{figure}
@@ -442,6 +465,8 @@ uv run pcbsense check examples/demo-fixed.kicad_pcb --out fixed.html
 demo-fixed.kicad_pcb
   Ground gaps under fast signals: checked. Checked 194 mm of track on 4 fast net(s).
   No findings.
+  Supply tracks: not checked. No currents were given.
+    List them under [power.rails] in a settings file. See examples/pcbsense.toml.
 Wrote fixed.html
 \end{out}
 
@@ -575,7 +600,7 @@ Start at the top. The blue boxes can be clicked.
 \caption{From a finding to a decision.}
 \end{figure}
 
-\section{The Three Rules}
+\section{The Rules}
 \begin{table}[H]
 \begin{tabular}{@{}L{3.7cm}L{10.1cm}@{}}
 \toprule
@@ -586,6 +611,10 @@ Start at the top. The blue boxes can be clicked.
 \code{GND-NONE} & There is no ground plane on another layer for these tracks \\
 \addlinespace
 \code{GND-POWER-REF} & The plane under the track is power and not ground. This is often fine \\
+\addlinespace
+\code{PWR-WIDTH} & A supply track is too thin for its current and gets warm \\
+\addlinespace
+\code{PWR-DROP} & Too much voltage is lost on the way to a part \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -607,6 +636,10 @@ The split between two planes & Keep the track over one plane. If it has to cross
 An area without ground copper & Extend the zone, or move the track over solid ground \\
 \addlinespace
 No ground plane & Fill one whole layer with ground, and keep other tracks off it as far as you can \\
+\addlinespace
+A supply track is too thin & Make it as wide as the report says, or use a copper zone. Run DRC afterwards \\
+\addlinespace
+A part gets too little voltage & Make the thin piece wider or the way shorter. Several vias side by side help where the supply changes layers \\
 \bottomrule
 \end{longtable*}\addtocounter{table}{-1}
 
@@ -629,7 +662,7 @@ Checked & Read the findings \\
 \addlinespace
 Partly checked & Some zones are empty or out of date. Press B in KiCad, save, and run it again \\
 \addlinespace
-Not checked & Read the reason. Either the zones are not filled, or no fast net or no ground net was found \\
+Not checked & Read the reason. Either the zones are not filled, or no fast net or no ground net was found, or you gave no currents \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -675,6 +708,29 @@ PCBSense then lowers the severity of gaps that are too short to change the shape
 \code{high_severity_mm} & 10.0 & From here on, severity is high \\
 \code{pad_escape_mm} & 1.0 & This close to its own pads and vias, a track is not checked \\
 \code{plane_min_coverage} & 0.3 & Share of the board that a layer has to fill to count as a plane \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Needspace{260pt}
+\section{Currents}
+Give each supply net its own part of the file. Currents are in amps. An example is in \code{examples/demo-power.toml}.
+\begin{cmd}
+[power.rails."+3V3"]
+source = "U3"                      # where the power comes from
+loads = { U1 = 0.3, U2 = 0.05 }    # the most each part takes
+volts = 3.3                        # only if the name does not say it
+\end{cmd}
+\begin{table}[H]
+\begin{tabular}{@{}L{5.0cm}cL{6.8cm}@{}}
+\toprule
+\hd{Setting in [power]} & \hd{Normal} & \hd{Meaning} \\
+\midrule
+\code{max_rise_c} & 10 & A track may get this much warmer than the board, in °C \\
+\code{high_rise_c} & 40 & From here on, severity is high \\
+\code{max_drop_percent} & 3 & Share of the voltage that may be lost \\
+\code{copper_um} & 35 & Copper thickness in µm, if the board file does not say it \\
+\code{short_neck_mm} & 3 & A thin piece this short is left out \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -841,7 +897,8 @@ Open an issue at \url{https://github.com/HiteshPranav267/pcbsense/issues}. Add t
 \item \textbf{Nets it does not know to be fast.} Always look at the list of fast nets.
 \item \textbf{Missing ground vias.} If a signal changes layers, its return current needs a ground via close by. PCBSense does not check this.
 \item \textbf{Loose ground copper.} It does not check that every piece of ground is really connected.
-\item \textbf{Everything else.} Track width, decoupling, heat and impedance are not checked.
+\item \textbf{Supply tracks without a current.} Only the nets under \emph{Currents} are checked. The loss on the way back through ground comes on top, and the current in vias is not judged.
+\item \textbf{Everything else.} Decoupling, the heat of parts and impedance are not checked.
 \end{itemize}
 
 \section{How Far to Trust It}
@@ -849,6 +906,7 @@ Open an issue at \url{https://github.com/HiteshPranav267/pcbsense/issues}. Add t
 \item The length without ground is measured from the copper in the file.
 \item The detour is an estimate from the shape of the gap. It is not a field simulation.
 \item PCBSense was tried on the 13 demo boards that come with KiCad. It reported 20 gaps. In the drawings, copper was really missing at all 20 places, but 3 of them were not worth a change. The same boards were used to tune the program, and nobody has measured them. The full list is in \code{docs/validation.md}.
+\item The temperature of a track comes from the formula in IPC-2221. It is made for a single long track, so a plane close by makes yours cooler. The voltage drop is a range: a cool board, and a warm one with thinner copper. Neither has been measured on a real board.
 \end{itemize}
 
 \section{Your Data}

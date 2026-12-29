@@ -65,6 +65,12 @@ def interactive_page(page: Page) -> None:
     page.locator("#verdict", has_text="With your repair").wait_for()
     page.wait_for_timeout(600)
     page.screenshot(path=FIGURES / "page_repair.png")
+    page.click("#tab-currents")
+    page.click("#currents button:has-text('practice board')")
+    page.locator("#verdict", has_text="3 problems").wait_for()
+    page.click("#tab-currents")
+    page.wait_for_timeout(600)
+    page.screenshot(path=FIGURES / "page_currents.png")
     server.shutdown()
 
 

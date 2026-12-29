@@ -57,9 +57,8 @@ def check_power(board: Board, config: Config) -> CheckResult:
     if not rails:
         return CheckResult(
             CHECK_NAME, CheckStatus.NOT_CHECKED,
-            "The board file does not say how much current flows, so nothing was checked.",
-            notes=["Say where each power net comes from and what each part takes, in amps. In "
-                   'the settings file: [power.rails."+3V3"] source = "U3", loads = { U1 = 0.3 }'],
+            "No currents were given.",
+            notes=["List them under [power.rails] in a settings file. See examples/pcbsense.toml."],
         )
     result = CheckResult(CHECK_NAME, CheckStatus.CHECKED, "")
     checked, skipped = [], 0

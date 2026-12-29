@@ -2,8 +2,9 @@
 
 ![A signal crosses a slot in the ground copper while its return current walks around it](docs/page.png)
 
-PCBSense reads a finished KiCad board, finds fast signals that cross a gap in their ground plane,
-and explains each one: what is wrong, why it matters, how to fix it, and how to test it on the bench.
+PCBSense reads a finished KiCad board and finds two kinds of mistakes: fast signals that cross a gap in
+their ground plane, and supply tracks that are too thin for their current. It explains each one: what is
+wrong, why it matters, how to fix it, and how to test it on the bench.
 
 KiCad's design rule check tells you whether a board can be made. It won't normally tell you that
 your USB pair runs across a slot in the ground plane. That board passes DRC, comes back from the
@@ -21,7 +22,9 @@ board that has two mistakes and shows you how to find and repair them.
 3. Press **Open your board**, or drop your own `.kicad_pcb` file on the page. The checker runs inside your browser,
    so your board is not sent anywhere.
 4. Under **Fast nets**, tick your fast signals. The board is checked again at once.
-5. Press **Save report** to keep the result.
+5. Under **Currents**, say where a supply comes from and how much each part takes. PCBSense works out the current
+   in every piece of track, how warm it gets and how much voltage is lost. **Show me on a practice board** has an example.
+6. Press **Save report** to keep the result.
 
 ### On your own computer
 
@@ -77,6 +80,23 @@ fast = ["USB_*", "*CLK*"]
 
 [examples/pcbsense.toml](examples/pcbsense.toml) lists every setting with its default.
 
+## Tell it the currents
+
+A board file does not say how much current flows, so PCBSense asks instead of guessing. Use the **Currents** tab, or:
+
+```toml
+[power.rails."+3V3"]
+source = "U3"                     # the regulator that supplies this net
+loads = { U1 = 0.3, U2 = 0.05 }   # the most each part takes, in amps
+```
+
+![The +5V track of a practice board, too thin for the 2 A that flows through it](docs/manual/figures/page_currents.png)
+
+Try it: `uv run pcbsense check examples/demo-power.kicad_pcb --config examples/demo-power.toml`
+
+It solves the copper as a network of resistors, so a thin branch is only judged by its own current, and two
+tracks side by side share theirs.
+
 ## What it reports
 
 | Rule | Meaning |
@@ -84,8 +104,10 @@ fast = ["USB_*", "*CLK*"]
 | `GND-GAP` | A fast track crosses a slot, a row of merged clearance holes, a plane split or an empty area |
 | `GND-NONE` | Fast tracks have no ground plane on another layer |
 | `GND-POWER-REF` | Information only: the plane under the track is power, not ground |
+| `PWR-WIDTH` | A supply track is narrower than IPC-2221 asks for at its current (10 °C warmer, unless you change it) |
+| `PWR-DROP` | More than 3 % of the supply voltage is lost on the way to a part |
 
-If zones are unfilled or no fast net is found, it says "not checked". It does not say "passed".
+If zones are unfilled, no fast net is found or no current is given, it says "not checked". It does not say "passed".
 
 ## Results so far
 
@@ -102,13 +124,20 @@ Run on the 13 demo boards that ship with KiCad:
 These boards were also used to tune the net-name rules, and nobody has measured them on a bench.
 [docs/validation.md](docs/validation.md) has the full list and how the zeros were checked.
 
-**Tested:** 219 automated tests, including 15 small boards whose answers were worked out by hand.
+For the supply tracks there is no such list, because the real currents of these boards are not known. What was
+checked is the resistor network: on 1021 nets of the same 13 boards, it joins exactly the pins that a second,
+separate method joins.
+
+**Tested:** 308 automated tests, including 26 small boards whose answers were worked out by hand.
 **Not proved:** nothing here is a formal proof. The return-path detour is a geometric estimate, not
-a field simulation.
+a field simulation. IPC-2221 is a fit to measurements of single tracks. A plane close by makes a track cooler than it says.
 
 ## Known limits
 
-- It checks only for ground gaps. Trace width, decoupling and heat are planned, not done.
+- It checks ground gaps and supply tracks. Decoupling and the heat of parts are planned, not done.
+- The supply check covers the way to the part. The loss on the way back through ground comes on top. The current in
+  vias is not judged, and the narrow places of a zone count for the voltage but not for the heat.
+- If a chip has several supply pins, they are assumed to share its current equally.
 - It works from the track's centre line and treats rounded pads as rectangles.
 - It does not check for missing ground vias where a signal changes layers.
 - It does not check whether every piece of ground copper is really connected.
@@ -123,6 +152,8 @@ a field simulation.
 - "No findings" is only useful if you can show the tool really looked.
 - One limit, on how far the return current must detour, removed the false alarms from via and pin
   clearances better than any list of special cases.
+- Compare with a second method. The first version of the resistor network missed copper that only overlaps at its
+  edges, and thin spokes in large zones. Merging the shapes in another way showed both within minutes.
 
 [docs/notes.md](docs/notes.md) explains the physics and the code from the beginning.
 [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and how to report a false alarm.

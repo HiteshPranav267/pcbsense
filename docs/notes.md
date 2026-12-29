@@ -112,3 +112,47 @@ long slot, and then the detour really is long, so it is reported.
   wide. It fits while the clearance is at most (0.84 − 0.25) / 2 = 0.295 mm.
 - **Why the server needs a secret.** Any web page you visit can send requests to your own computer. So the server
   listens on 127.0.0.1 only, checks the host name, and wants a random key that only our page was given.
+
+## 8. Supply tracks: heat and voltage drop
+
+**The question.** A chip takes 2 A through a 0.3 mm track. Does the track get hot, and does enough voltage arrive?
+
+**Heat, worked example.** IPC-2221 says I = k x dT^0.44 x A^0.725, with k = 0.048 on an outer layer, 0.024 on an inner
+one, and the copper area A in square mil.
+
+1. For 2 A and 10 °C: A = (2 / (0.048 x 10^0.44))^(1/0.725) = 42.4 square mil.
+2. 1 oz copper is 1.378 mil thick, so the width is 42.4 / 1.378 = 30.8 mil = 0.78 mm.
+3. A 0.3 mm track has 16.3 square mil. Turned round, the formula gives about 50 °C.
+
+The common mistake is to stop after step 1 and call 42.4 the width.
+
+**Voltage, worked example.** Copper of 35 µm has 1.72e-8 / 35e-6 = 0.49 mohm for one square, whatever the size of the
+square. A 47.2 mm long, 0.3 mm wide track is 157 squares, so 77 mohm. At 2 A it loses 155 mV, which is 3.1 % of 5 V.
+
+**Which current is in which track?** That is the hard part. Charging every track of the net with the full 2 A would
+report every thin branch. So `network.py` builds a circuit from the copper:
+
+- A piece of track between two joints is a resistor. A via is one too: a thin copper tube.
+- A zone is cut into small squares. Neighbouring squares are joined by a resistor of 0.49 mohm.
+- A pad joins everything that touches it.
+- The source is held at 0 V, and each load takes its current out.
+
+Kirchhoff's current law gives one equation for every joint. On a big board that is about 60,000 of them. They are solved by
+**conjugate gradient**: start with a guess, see how wrong each joint is, and correct along a direction that does not
+spoil the earlier corrections. It never needs the whole matrix in memory.
+
+**Why a range?** Warm copper resists more (0.39 % per °C), and finished copper can be thinner than ordered. The low number
+is a 20 °C board with full copper. The high one is 60 °C and 20 % thinner: 1.157 / 0.8 = 1.45 times as much. If only the
+high number is over the limit, the finding says "may".
+
+**What went wrong first, and how it showed.**
+
+- Tracks were joined only where centre lines met. Real copper also touches at its edges.
+- Zones were a grid of points. With points 0.6 mm apart, the 0.5 mm spokes that hold a pin in a plane fell in between.
+  Now each square keeps the exact shape of its copper.
+- A second method (merge all shapes, see which pins end up on one island) disagreed on 5 of 1021 nets, all of them in zones.
+  After the change to exact squares: 0.
+- The collision check of "make it wider" found a short in our own practice board. There is a test for that now.
+
+**What it does not know.** The way back through ground, the current limit of vias, and how a chip shares its current
+between its pins (equal parts are assumed). Nobody has measured these results on a real board.
