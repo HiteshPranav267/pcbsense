@@ -173,7 +173,7 @@ def test_unknown_voltage_is_said(board_path):
 
 def test_practice_board(board_path):
     rails = {"+5V": RailConfig("J1", {"J2": 2, "U1": 0.5}), "+3V3": RailConfig("U1", {"U2": 0.5})}
-    ground, power = run_checks(
+    ground, power, _ = run_checks(
         load_board(board_path("demo-power")), Config(power=PowerConfig(rails=rails))
     )
     assert ground.status is CheckStatus.CHECKED
@@ -186,7 +186,8 @@ def test_practice_board(board_path):
     # 0.3 mm track, or 157.5 squares. At 2 A that is 155 mV, just above 3 % of 5 V.
     assert lost["J2"] == pytest.approx(2 * 157.5 * SQUARE, rel=0.005)
     # +3V3 to U2: 7 + 44 + 15 + 2.6 mm, less 0.6 mm in each pad, is 67.4 mm of 0.15 mm track.
-    assert lost["U2"] == pytest.approx(0.5 * 67.4 / 0.15 * SQUARE, rel=0.005)
+    # The pad of C2 lies on it and takes 0.9 mm of that: 66.5 mm.
+    assert lost["U2"] == pytest.approx(0.5 * 66.5 / 0.15 * SQUARE, rel=0.005)
 
 
 def _touching(board, net):

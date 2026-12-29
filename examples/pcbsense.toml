@@ -39,6 +39,13 @@ short_neck_mm = 3.0          # ignore a thin piece this short. The copper around
 # loads = { U1 = 0.3, U2 = 0.05 }
 # volts = 3.3                # only needed if the net's name does not say it
 
+[decoupling]
+max_track_mm = 6.0           # the most track between a supply pin and its capacitor
+zone_factor = 0.1            # a millimetre of copper area counts as this much track
+min_nf = 10.0                # smaller capacitors do not count
+max_uf = 22.0                # larger ones do not count. They react too slowly
+ignore = []                  # parts that need no capacitor, e.g. ["U7"]
+
 [rules]
 mute = []            # e.g. ["GND-POWER-REF"]. Rules: GND-GAP, GND-NONE,
-                     # GND-POWER-REF, PWR-WIDTH, PWR-DROP
+                     # GND-POWER-REF, PWR-WIDTH, PWR-DROP, CAP-NONE, CAP-FAR

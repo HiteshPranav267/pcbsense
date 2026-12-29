@@ -6,6 +6,7 @@ from collections import Counter
 from html import escape
 
 from pcbsense import __version__
+from pcbsense.checks.decoupling import CHECK_NAME as CAPACITOR_CHECK
 from pcbsense.checks.power import CHECK_NAME as POWER_CHECK
 from pcbsense.checks.power_text import current, drop_range
 from pcbsense.config import Config
@@ -71,7 +72,14 @@ def _key(*items: tuple[str, str]) -> str:
     )
 
 
-GAP_WORDS = {"PWR-WIDTH": "too thin", "PWR-DROP": "where most voltage is lost"}
+GAP_WORDS = {
+    "PWR-WIDTH": "too thin", "PWR-DROP": "where most voltage is lost",
+    "CAP-FAR": "way to the capacitor",
+}
+PASSED = {
+    POWER_CHECK: "The supply tracks that were checked are wide enough.",
+    CAPACITOR_CHECK: "Every supply pin that was checked has a capacitor close by.",
+}
 
 
 def _verdict(results: list[CheckResult]) -> str:
@@ -80,9 +88,9 @@ def _verdict(results: list[CheckResult]) -> str:
         return "Nothing could be checked on this board. The reason is below."
     if not findings:
         text = " ".join(
-            "No ground gaps found under the fast nets that were checked." if r.checked_nets
-            else "The supply tracks that were checked are wide enough."
+            PASSED.get(r.name, "No ground gaps found under the fast nets that were checked.")
             for r in results if r.checked_nets or r.loads
+            or (r.name == CAPACITOR_CHECK and r.status is not CheckStatus.NOT_CHECKED)
         ) or "Nothing was found."
         if any(r.status is not CheckStatus.CHECKED for r in results):
             text += " Not everything was checked, see below."
@@ -104,7 +112,7 @@ def _finding(number: int, finding: Finding, drawing: BoardDrawing) -> str:
     references = " and ".join(finding.reference_layers)
     figure = ""
     if zoom:
-        power = finding.rule_id.startswith("PWR")
+        power = finding.rule_id.startswith(("PWR", "CAP"))
         keys = []
         if references or 'class="ground"' in zoom:
             keys.append(("ground", f"ground copper on {references or finding.layer}"))
@@ -207,8 +215,10 @@ def to_html(board: Board, results: list[CheckResult], config: Config) -> str:
         keys = [("slow", "pads and tracks"), ("fast", "fast tracks")]
         if any(f.rule_id == "GND-GAP" for f in findings):
             keys.append(("gap", "no plane under it"))
-        if any(f.rule_id in GAP_WORDS for f in findings):
+        if any(f.rule_id.startswith("PWR") for f in findings):
             keys.append(("gap", "supply track with a problem"))
+        if any(f.rule_id == "CAP-FAR" for f in findings):
+            keys.append(("gap", GAP_WORDS["CAP-FAR"]))
         overview = f"<figure>{overview}<figcaption>{_key(*keys)}</figcaption></figure>"
     findings_block = f"<h2>Findings</h2>{details}" if details else ""
     layers = len(board.copper_layers)
@@ -234,9 +244,10 @@ or keep the tab open.</p>
 {_checklist(build_checklist(board, results, config))}
 <h2>What this report does not cover</h2>
 <p>PCBSense is an early warning, not a sign-off. It looks for gaps in the plane under fast
-tracks. If you give the currents, it also checks the width of supply tracks and the voltage lost
-in them. It does not check the loss on the ground side, the current in vias, decoupling, the heat
-of the parts, impedance, or whether the circuit works. Run KiCad's own DRC as well.</p>
+tracks, and for supply pins without a capacitor close by. If you give the currents, it also checks
+the width of supply tracks and the voltage lost in them. It does not check the loss on the ground
+side, the current in vias, the way from a capacitor to ground, how much capacitance a chip needs,
+the heat of the parts, impedance, or whether the circuit works. Run KiCad's own DRC as well.</p>
 </main></body>
 </html>
 """

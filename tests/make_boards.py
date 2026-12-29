@@ -79,17 +79,28 @@ class BoardWriter:
             f'    (property "Value" "Header" (at 0 2 0) (layer "F.Fab"))\n    {pads}\n  )'
         )
 
-    def part(self, ref: str, value: str, at: XY, pads: Sequence[tuple]) -> None:
-        """A surface-mount part. Each pad is (x, y, width, height, net), relative to `at`."""
+    def part(self, ref: str, value: str, at: XY, pads: Sequence[tuple],
+             pins: dict[str, tuple[str, str]] | None = None, layer: str = "F",
+             fitted: bool = True) -> None:
+        """A surface-mount part. Each pad is (x, y, width, height, net), relative to `at`.
+
+        `pins` gives the pin's name and kind for a net, as a schematic would.
+        """
+        def symbol(net: str) -> str:
+            name, kind = (pins or {}).get(net, ("", ""))
+            return f' (pinfunction "{name}")' * bool(name) + f' (pintype "{kind}")' * bool(kind)
+
         lines = "\n    ".join(
-            f'(pad "{i}" smd rect (at {x} {y}) (size {w} {h}) (layers "F.Cu" "F.Mask")'
-            + (f" {self._net(net, pad=True)})" if net else ")")
+            f'(pad "{i}" smd rect (at {x} {y}) (size {w} {h}) '
+            f'(layers "{layer}.Cu" "{layer}.Mask")'
+            + (f" {self._net(net, pad=True)}{symbol(net)})" if net else ")")
             for i, (x, y, w, h, net) in enumerate(pads, 1)
         )
         self.items.append(
-            f'(footprint "Demo:{value}" (layer "F.Cu") {self._id()} (at {at[0]} {at[1]})\n'
+            f'(footprint "Demo:{value}" (layer "{layer}.Cu") {self._id()} (at {at[0]} {at[1]})\n'
             f'    (property "Reference" "{ref}" (at 0 -2 0) (layer "F.SilkS"))\n'
-            f'    (property "Value" "{value}" (at 0 2 0) (layer "F.Fab"))\n    {lines}\n  )'
+            f'    (property "Value" "{value}" (at 0 2 0) (layer "F.Fab"))\n'
+            + ("" if fitted else "    (attr smd dnp)\n") + f"    {lines}\n  )"
         )
 
     def zone(self, net: str, layer: str, copper: Polygon | None, outline: Polygon = PLANE) -> None:
@@ -227,6 +238,7 @@ def make_all() -> None:
     board.save("stale_fill")
 
     make_rails()
+    make_capacitors()
     make_demo()
     make_demo("demo-fixed", fixed=True)
     make_demo_power()
@@ -310,11 +322,101 @@ def make_rails() -> None:
     board.save("rail_broken")
 
 
+CHIP = {"+3V3": ("VDD", "power_in"), "GND": ("VSS", "power_in")}
+
+
+def supply(pins: dict[str, tuple[str, str]] = CHIP, ground: str = "GND") -> BoardWriter:
+    """U1 has its supply pin at (20, 20) and its ground pin at (20, 17). Pads are 1 x 1 mm."""
+    board = BoardWriter()
+    board.part("U1", "Chip", (20, 20), [(0, 0, 1, 1, "+3V3"), (0, -3, 1, 1, ground)], pins)
+    return board
+
+
+def capacitor(board: BoardWriter, at: XY, value: str = "100n", ref: str = "C1",
+              ground: str = "GND", **options) -> None:
+    board.part(ref, value, at, [(0, 0, 1, 1, "+3V3"), (0, -3, 1, 1, ground)], **options)
+
+
+def make_capacitors() -> None:
+    """The answers are in test_decoupling.py."""
+    for name, x in (("near", 24), ("far", 40)):
+        board = supply()
+        capacitor(board, (x, 20))
+        board.track("+3V3", (20, 20), (x, 20))
+        board.save(f"cap_{name}")
+
+    # Next to the pin, but the track goes a long way around.
+    board = supply()
+    capacitor(board, (22, 20))
+    board.track("+3V3", (20, 20), (20, 30), (22, 30), (22, 20))
+    board.save("cap_detour")
+
+    board = supply()
+    capacitor(board, (24, 20), "47uF")
+    board.track("+3V3", (20, 20), (24, 20))
+    board.save("cap_only_large")
+
+    board = supply()
+    capacitor(board, (24, 20), fitted=False)
+    board.track("+3V3", (20, 20), (24, 20))
+    board.save("cap_not_fitted")
+
+    # On the other side of the board, straight under the via.
+    board = supply()
+    capacitor(board, (22, 20), layer="B")
+    board.track("+3V3", (20, 20), (24, 20))
+    board.via("+3V3", (24, 20))
+    board.track("+3V3", (24, 20), (22, 20), layer="B.Cu")
+    board.save("cap_below")
+
+    # Both in one copper area, 30 mm apart.
+    board = supply()
+    capacitor(board, (50, 20))
+    board.zone("+3V3", "F.Cu", box(15, 19, 55, 30), outline=box(15, 19, 55, 30))
+    board.save("cap_zone")
+
+    # Two supply pins, 20 mm apart. Only one has a capacitor.
+    board = supply()
+    board.part("U2", "Big_chip", (20, 30), [(0, 0, 1, 1, "+3V3"), (20, 0, 1, 1, "+3V3")], CHIP)
+    capacitor(board, (22, 20))
+    capacitor(board, (22, 30), ref="C2")
+    board.track("+3V3", (20, 20), (22, 20), (22, 30), (20, 30))
+    board.track("+3V3", (22, 30), (40, 30))
+    board.save("cap_two_pins")
+
+    # The symbol has pin names but no kinds, as in some converted projects.
+    board = supply({"+3V3": ("VCC", "unspecified"), "GND": ("GND", "unspecified")})
+    board.save("cap_names_only")
+
+    # The chip's ground is BAT-, and the capacitor goes there.
+    board = supply({"+3V3": ("VDD", "power_in"), "BAT-": ("VSS", "power_in")}, ground="BAT-")
+    capacitor(board, (24, 20), ground="BAT-")
+    board.track("+3V3", (20, 20), (24, 20))
+    board.save("cap_own_ground")
+
+    # An op amp between +12V and -12V. VSS is a supply pin here, and has no capacitor.
+    board = supply({"+3V3": ("VDD", "power_in"), "-12V": ("VSS", "power_in")}, ground="-12V")
+    capacitor(board, (24, 20))
+    board.track("+3V3", (20, 20), (24, 20))
+    board.save("cap_negative")
+
+    # The supply comes through a 0 ohm resistor. The capacitor is behind it.
+    board = supply()
+    board.part("R1", "0R", (24, 20), [(0, 0, 1, 1, "+3V3"), (2, 0, 1, 1, "+3V3_MAIN")])
+    board.track("+3V3", (20, 20), (24, 20))
+    board.save("cap_zero_ohm")
+
+    board = supply()
+    capacitor(board, (24, 20))
+    board.save("cap_not_joined")
+
+
 def make_demo_power() -> None:
-    """The practice board for currents: a 5 V LED strip and a radio, both on tracks too thin.
+    """The practice board for supplies: a 5 V LED strip and a radio, both on tracks too thin.
 
     With 2 A for the strip (J2) and 0.5 A for the radio (U2), +5V gets hot. +3V3 stays cool,
-    but its long thin track loses too much voltage.
+    but its long thin track loses too much voltage. The capacitor for the radio, C2, was put
+    next to the regulator. C1 sits right, next to U1.
     """
     board = BoardWriter()
     board.track("+5V", (6, 8), (10, 6), (50, 6), (54, 8), width=0.3)
@@ -330,15 +432,29 @@ def make_demo_power() -> None:
     board.header("J2", (54, 8), ["+5V", "/LED_DATA", "GND"])
     board.part("U1", "3V3_Regulator", (9, 30), [
         (-3, -2, 1.4, 1.2, "+5V"), (3, -2, 1.4, 1.2, "+3V3"), (-1, 2, 1.4, 1.2, "GND"),
-    ])
+    ], REGULATOR)
+    two = (0, 0, 0.9, 0.9)
+    # C1's ground pad is 1.9 mm away, so that the +5V track beside it can be made wider.
+    board.part("C1", "10u", (3, 23), [(*two, "+5V"), (1.9, 0, 0.9, 0.9, "GND")])
+    board.track("GND", (4.9, 23), (4.9, 21.4))
+    board.via("GND", (4.9, 21.4))
+    board.part("C2", "100n", (12, 31), [(*two, "+3V3"), (1.6, 0, 0.9, 0.9, "GND")])
+    board.track("GND", (13.6, 31), (15.2, 31))
+    board.via("GND", (15.2, 31))
     board.part("U2", "Radio_module", (47.9, 20), [
         (-5.5, -4, 1.2, 0.8, "/LED_DATA"), (-5.5, 0, 1.2, 0.8, "/SD_CLK"),
         (5.5, 0, 1.2, 0.8, "+3V3"), (5.5, 4, 1.2, 0.8, "GND"),
-    ])
+    ], CHIP)
     board.part("U3", "SD_card", (30, 25), [(0, -0.6, 0.8, 1.2, "/SD_CLK")])
     holes = [Point(54, 8).buffer(1.35), Point(6, 8).buffer(1.35), Point(54, 10.54).buffer(1.35)]
     board.zone("GND", "B.Cu", PLANE - unary_union(holes))
     board.save("demo-power")
+
+
+REGULATOR = {
+    "/VBUS": ("VIN", "power_in"), "+5V": ("VIN", "power_in"), "+3V3": ("VOUT", "power_out"),
+    "GND": ("GND", "power_in"),
+}
 
 
 def make_demo(name: str = "demo", fixed: bool = False) -> None:
@@ -379,7 +495,8 @@ def make_demo(name: str = "demo", fixed: bool = False) -> None:
     board.track("/LED_A", (resistor[0] + step, resistor[1]), led)
     for start, end in [((4, 13.5), (4, 15)), ((8, 23), (6, 23)),
                        ((led[0] + step, led[1]), led_ground),
-                       ((44, 22.6), (44, 23.7)), ((54.5, 24.6), (52.8, 24.6)),
+                       ((47, 22.6), (47, 23.7)), ((55.5, 24.6), (52.8, 24.6)),
+                       ((4.5, 20.6), (4.5, 22)),
                        ((52, 20), (50.6, 20.4)), ((54, 30.54), (54, 32))]:
         board.track("GND", start, end)
         board.via("GND", end)
@@ -392,16 +509,16 @@ def make_demo(name: str = "demo", fixed: bool = False) -> None:
     board.part("U1", "MCU", (54.5, 16), [
         *[(-2.5, -4 + 0.5 * i, 1.2, 0.28, left.get(i, "")) for i in range(17)],
         *[(2.5, 4 - 0.5 * i, 1.2, 0.28, "") for i in range(17)],
-    ])
+    ], CHIP)
     board.part("U2", "Flash", (55.8, 28.635), [
         *[(-1.8, -1.905 + 1.27 * i, 1.4, 0.6, n)
           for i, n in enumerate(["", "/SPI_CLK", "", "GND"])],
         *[(1.8, 1.905 - 1.27 * i, 1.4, 0.6, n) for i, n in enumerate(["", "", "", "+3V3"])],
-    ])
+    ], CHIP)
     board.part("U3", "3V3_Regulator", (10, 21), [
         (-2, -2, 1.8, 1, "/VBUS"), (-2, 0, 1.8, 1, "+3V3"), (-2, 2, 1.8, 1, "GND"),
         (3, 0, 1.8, 3.4, "+3V3"),
-    ])
+    ], REGULATOR)
     board.track("+3V3", (8, 21), (13, 21), width=0.4)
     board.part("TP1", "Clock_out", (8, 5), [(0, 0, 1.5, 1.5, "/MCO_CLK")])
     board.part("J3", "SPI", (7, 31), [(0, 0, 1.6, 0.8, "/SPI_CLK")])
@@ -411,8 +528,9 @@ def make_demo(name: str = "demo", fixed: bool = False) -> None:
         ("D1", "LED", led, (step, 0), ("/LED_A", "GND")),
         ("R2", "10k", (28, 23.05), (0, 1.6), ("+3V3", "/IO0")),
         ("R3", "10k", (31, 25.6), (0, 1.6), ("+3V3", "/IO1")),
-        ("C1", "100n", (44, 21), (0, 1.6), ("+3V3", "GND")),
-        ("C2", "100n", (54.5, 23), (0, 1.6), ("+3V3", "GND")),
+        ("C1", "100n", (47, 21), (0, 1.6), ("+3V3", "GND")),
+        ("C2", "100n", (55.5, 23), (0, 1.6), ("+3V3", "GND")),
+        ("C3", "10u", (4.5, 19), (0, 1.6), ("/VBUS", "GND")),
     ]:
         board.part(ref, value, at, [(*two, nets[0]), (*shift, *two[2:], nets[1])])
 

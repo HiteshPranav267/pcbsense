@@ -69,6 +69,8 @@ class Pad:
     layers: tuple[str, ...]  # copper layers only
     drill: float = 0.0
     footprint: str = ""
+    kind: str = ""  # what the schematic symbol says the pin is, e.g. power_in
+    function: str = ""  # the pin's name on the symbol, e.g. VDD
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,7 @@ class Footprint:
     angle: float
     layer: str
     pads: tuple[Pad, ...] = ()
+    fitted: bool = True  # False: marked "do not populate", so the place stays empty
 
 
 @dataclass(frozen=True)

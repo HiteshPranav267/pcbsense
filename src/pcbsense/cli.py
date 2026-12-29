@@ -9,9 +9,10 @@ from pathlib import Path
 
 from pcbsense import __version__
 from pcbsense.checks import run_checks
+from pcbsense.checks.decoupling import CHECK_NAME as CAPACITOR_CHECK
 from pcbsense.checks.power_text import current, drop_range
 from pcbsense.config import Config, ConfigError, load_config
-from pcbsense.model import Board, CheckResult, Severity
+from pcbsense.model import Board, CheckResult, CheckStatus, Severity
 from pcbsense.nets import display_name
 from pcbsense.parser import BoardError, load_board
 from pcbsense.report.checklist import build_checklist, to_markdown
@@ -123,7 +124,10 @@ def summary(board: Board, results: list[CheckResult]) -> str:
             lines.append(f"     {place}: {finding.measured}")
         if result.muted:
             lines.append(f"  {result.muted} muted finding(s) not shown")
-        if not result.findings and (result.checked_nets or result.loads):
+        looked = result.checked_nets or result.loads or (
+            result.name == CAPACITOR_CHECK and result.status is not CheckStatus.NOT_CHECKED
+        )
+        if not result.findings and looked:
             lines.append("  No findings.")
     return "\n".join(lines)
 

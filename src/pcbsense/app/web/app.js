@@ -29,6 +29,7 @@ const WORDS = {
   "detour": "The extra distance the return current has to travel to get around a gap. PCBSense estimates it from the shape of the gap. It is not a field simulation.",
   "voltage drop": "A track is a small resistor. Current through it uses up a bit of voltage (Ohm's law), and that bit is missing at the chip.",
   "supply net": "The copper that brings power to the chips, such as +5V or +3V3.",
+  "capacitor": "A small store of charge. Next to a chip's supply pin, it delivers the short bursts of current that a long track is too slow for. Engineers call this decoupling.",
   "refill": "KiCad works out the ground copper again when you press B. Do this after every change, and then save.",
 }
 const word = (term, shown = term) => el("button", {
@@ -151,11 +152,11 @@ function below(layer) {
 }
 
 function verdict() {
-  const [ground, power] = state.data.results
+  const [ground, power, caps] = state.data.results
   const now = problems().length
   const box = $("verdict")
-  const nothing = ground.status === "not checked" && power.status === "not checked"
-  const complete = ground.status === "checked" && (power.status === "checked" || !given().length)
+  const nothing = state.data.results.every((r) => r.status === "not checked")
+  const complete = ground.status === "checked" && caps.status === "checked" && (power.status === "checked" || !given().length)
   box.className = nothing ? "unsure" : now ? "bad" : complete ? "good" : "unsure"
   if (nothing) {
     box.textContent = "Not checked. This is not a pass."
@@ -170,6 +171,7 @@ function verdict() {
     const nets = state.data.nets.filter((n) => n.fast).length, said = []
     if (ground.status !== "not checked") said.push(`No ground gaps under the ${plural(nets, "fast net")} that ${nets === 1 ? "was" : "were"} checked${ground.status === "checked" ? "" : ", but the check is not complete"}.`)
     if (power.status !== "not checked") said.push("The supply tracks can carry the currents you gave.")
+    said.push({ "not checked": "The capacitors were not checked.", checked: "Every supply pin has a capacitor close by." }[caps.status] ?? "Some supply pins could not be checked for a capacitor.")
     box.textContent = said.join(" ")
   }
 }
@@ -182,15 +184,15 @@ const LEVEL = { high: "serious", medium: "worth fixing", low: "probably fine", i
 function renderProblems() {
   const box = $("problems")
   const { results, warnings } = state.data
-  const [ground, power] = results
+  const [ground, power, caps] = results
   // Without currents the power check has nothing to say yet. That is an invitation, not a warning.
-  const said = given().length ? results : [ground]
+  const said = [ground, ...(given().length ? [power] : []), ...(caps.status === "not checked" ? [] : [caps])]
   const notes = [...warnings, ...said.flatMap((r) => (r.status === "not checked" ? [r.summary, ...r.notes] : r.notes))]
   box.replaceChildren(...notes.map((n) => el("p", { class: "note" }, n)))
   if (ground.status === "not checked" && /fast nets/.test(ground.summary)) box.append(el("button", { type: "button", onclick: () => tab("settings") }, "Choose the fast nets"))
   findings().forEach((f, i) => {
     const supply = f.rule_id.startsWith("PWR")
-    const level = f.confidence === "high" ? "" : supply ? `, ${f.confidence} confidence` : `, ${f.confidence} confidence that this net is fast`
+    const level = f.confidence === "high" ? "" : `, ${f.confidence} confidence${f.rule_id.startsWith("GND") ? " that this net is fast" : ""}`
     const item = el("details", { name: "finding", "data-finding": i, open: i === state.open && state.reading },
       el("summary", { onclick: (e) => { e.preventDefault(); item.open ? (item.open = false) : openFinding(i) } },
         el("b", { class: `no ${f.severity}` }, String(i + 1)), el("span", {}, f.title, el("small", {}, LEVEL[f.severity] + level))),
@@ -212,6 +214,12 @@ function renderProblems() {
       el("h3", {}, "Supply tracks: not checked yet"),
       el("p", {}, "Say how much current each part takes, and PCBSense finds supply tracks that get hot or lose too much voltage."),
       el("button", { type: "button", onclick: () => tab("currents") }, "Enter the currents"))
+  }
+  if (caps.status === "not checked") {
+    box.append(
+      el("h3", {}, "Capacitors: not checked"),
+      el("p", {}, "Every chip needs a ", word("capacitor"), ` next to its supply pins. ${caps.summary}`),
+      ...caps.notes.map((n) => el("p", {}, n)))
   }
 }
 
@@ -298,13 +306,15 @@ function remove(net, layer) {
   recheck()
 }
 
+const NOT_HERE = "This page cannot move or add parts. Do that in KiCad, save, and check the board again."
+
 function renderRepair() {
   const box = $("repair"), original = state.original
   // The gap that is being repaired may be gone now, so look for its neighbours on the real board.
   const gaps = findings(original).filter((f) => f.rule_id === "GND-GAP")
   const rails = given().filter((r) => r.width !== null && state.data.results[1].loads.some((l) => l.net === r.name))
   if (!gaps.length && !rails.length) {
-    box.replaceChildren(el("p", {}, "There is nothing to repair on this board."))
+    box.replaceChildren(el("p", {}, findings(original).length ? NOT_HERE : "There is nothing to repair on this board."))
     return
   }
   const target = findings()[state.open]?.rule_id === "GND-GAP" ? findings()[state.open] : null
@@ -314,6 +324,7 @@ function renderRepair() {
   if (widthFirst) repairWidths(box, rails)
   if (gaps.length) repairGaps(box, original, near, target)
   if (!widthFirst) repairWidths(box, rails)
+  if (findings(original).some((f) => f.rule_id.startsWith("CAP"))) box.append(el("p", { class: "small" }, NOT_HERE))
   if (repairing()) {
     box.append(
       el("button", { type: "button", onclick: () => { state.choices.whatif = freshChoices().whatif; recheck() } }, "Undo all"),
@@ -515,8 +526,8 @@ async function openPower() {
   const text = await (await fetch(POWER)).text()
   if (!(await openBoard(POWER, text, { rails: structuredClone(POWER_RAILS) }))) return
   $("guide").hidden = false
-  $("guide").replaceChildren(el("h2", {}, "A lamp, a radio and thin tracks"),
-    el("p", {}, "An LED strip on J2 takes 2 A, and the radio U2 takes 0.5 A. Open a problem to see which track is too thin, then press ", el("b", {}, "Try a wider track"), "."))
+  $("guide").replaceChildren(el("h2", {}, "A lamp, a radio and four mistakes"),
+    el("p", {}, "An LED strip on J2 takes 2 A, and the radio U2 takes 0.5 A. Open a problem to see which track is too thin, then press ", el("b", {}, "Try a wider track"), ". Problem 4 is of another kind: the ", word("capacitor"), " for the radio sits at the wrong end of the board."))
 }
 
 // ---------------------------------------------------------------- first power-on

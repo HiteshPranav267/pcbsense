@@ -306,6 +306,7 @@ def _footprint(node: Node, nets: _Nets, copper: list[str]) -> Footprint:
         angle=angle,
         layer=value(node, "layer", "") or "",
         pads=tuple(_pad(pad, nets, copper, origin, angle, ref) for pad in children(node, "pad")),
+        fitted="dnp" not in (child(node, "attr") or []),
     )
 
 
@@ -336,6 +337,8 @@ def _pad(
         layers=_layers_of(node, copper),
         drill=drill,
         footprint=ref,
+        kind=value(node, "pintype", "") or "",
+        function=value(node, "pinfunction", "") or "",
     )
 
 

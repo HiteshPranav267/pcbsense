@@ -108,6 +108,26 @@ class PowerConfig:
 
 
 @dataclass
+class DecouplingConfig:
+    # Microchip's layout guide for its controllers says: "ensure that the trace length from the
+    # pin to the capacitor is no greater than 0.25 inch (6 mm)".
+    max_track_mm: float = 6.0
+
+    # Current spreads out in a copper area, so a millimetre there adds far less inductance than
+    # a millimetre of track. By the usual formulas it is between 1/4 (a small area on a 2-layer
+    # board) and 1/100 (a plane right above ground). 1/10 lies between them.
+    zone_factor: float = 0.1
+
+    # Smaller capacitors only help against very fast noise. Larger ones are normally
+    # electrolytic, and those react too slowly. 100 nF is the usual value.
+    min_nf: float = 10.0
+    max_uf: float = 22.0
+
+    # Parts that need no capacitor, e.g. because the datasheet says so.
+    ignore: list[str] = field(default_factory=list)
+
+
+@dataclass
 class RulesConfig:
     mute: list[str] = field(default_factory=list)
 
@@ -117,10 +137,13 @@ class Config:
     nets: NetConfig = field(default_factory=NetConfig)
     ground_gap: GroundGapConfig = field(default_factory=GroundGapConfig)
     power: PowerConfig = field(default_factory=PowerConfig)
+    decoupling: DecouplingConfig = field(default_factory=DecouplingConfig)
     rules: RulesConfig = field(default_factory=RulesConfig)
 
 
-KNOWN_RULES = ("GND-GAP", "GND-NONE", "GND-POWER-REF", "PWR-WIDTH", "PWR-DROP")
+KNOWN_RULES = (
+    "GND-GAP", "GND-NONE", "GND-POWER-REF", "PWR-WIDTH", "PWR-DROP", "CAP-NONE", "CAP-FAR",
+)
 
 
 def load_config(path: str | Path | None) -> Config:
@@ -146,7 +169,7 @@ def load_config(path: str | Path | None) -> Config:
 def parse_config(data: dict[str, Any]) -> Config:
     sections = {
         "nets": NetConfig, "ground_gap": GroundGapConfig, "power": PowerConfig,
-        "rules": RulesConfig,
+        "decoupling": DecouplingConfig, "rules": RulesConfig,
     }
     unknown = set(data) - set(sections)
     if unknown:

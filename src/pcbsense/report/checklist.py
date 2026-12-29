@@ -90,8 +90,8 @@ def build_checklist(board: Board, results: list[CheckResult], config: Config) ->
             )
     if not signals.items:
         signals.items.append(
-            "PCBSense found nothing to test here. It only looks for ground gaps and thin "
-            "supply tracks, so still test every function of the board."
+            "PCBSense found nothing to test here. It only looks for ground gaps, thin "
+            "supply tracks and missing capacitors, so still test every function of the board."
         )
     return [before, power, signals]
 

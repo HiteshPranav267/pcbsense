@@ -236,19 +236,22 @@ def power(board_path):
     return session
 
 
+FAR = "U2: the nearest capacitor on +3V3 is far away"
+
+
 def test_the_page_offers_the_supply_nets(power):
     answer = power.check({})
     assert answer["results"][1]["status"] == "not checked"
     five = next(rail for rail in answer["rails"] if rail["name"] == "+5V")
     assert (five["volts"], five["width"], five["given"]) == (5, 0.3, None)
-    assert [part["ref"] for part in five["parts"]] == ["J1", "J2", "U1"]
+    assert [part["ref"] for part in five["parts"]] == ["J1", "J2", "U1", "C1"]
     assert "GND" not in [rail["name"] for rail in answer["rails"]]
 
 
 def test_currents_from_the_page(power):
-    assert len(titles(power.check({"rails": RAILS}))) == 3
+    assert len(titles(power.check({"rails": RAILS}))) == 4
     assert titles(power.check({"rails": {**RAILS, "+5V": None}})) == [
-        "+3V3 loses too much voltage on the way to U2"
+        "+3V3 loses too much voltage on the way to U2", FAR
     ]
 
 
@@ -258,9 +261,11 @@ def test_a_wider_track_repairs_it(power):
         change = {"widths": {names[key]: mm for key, mm in widths.items()}}
         return power.check({"rails": RAILS, "whatif": change})
 
-    assert titles(tried(five=0.8)) == ["+3V3 loses too much voltage on the way to U2"]
+    assert titles(tried(five=0.8)) == [
+        "+3V3 loses too much voltage on the way to U2", FAR
+    ]
     good = tried(five=0.8, three=0.3)
-    assert titles(good) == []
+    assert titles(good) == [FAR]  # a wider track does not bring the capacitor closer
     assert good["too_close"] == []
     # /LED_DATA has a corner at (50, 7.6). +5V slants down there, 4 mm across for 2 mm down, so
     # the corner is 1.6 * 4 / sqrt(20) = 1.431 mm from its centre line. Less half of the

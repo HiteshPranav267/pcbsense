@@ -14,8 +14,8 @@ from __future__ import annotations
 import itertools
 import math
 from collections import defaultdict
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -47,6 +47,7 @@ class Piece:
     layer: str = ""
     width: float = 0.0
     line: LineString | None = None
+    length: float = 0.0
 
 
 @dataclass
@@ -76,7 +77,7 @@ class NetCopper:
         for layer in board.copper_layers:
             self._add_tracks(layer)
         self.pieces = [
-            Piece(a, b, p.ohms, p.kind, p.layer, p.width, p.line)
+            replace(p, a=a, b=b)
             for p in self._raw if (a := self._find(p.a)) != (b := self._find(p.b))
         ]
 
@@ -121,7 +122,7 @@ class NetCopper:
                 if before is not None and via.drill > 0:
                     length = max(depth[layer] - depth[before[0]], TOUCH_MM)
                     ohms = via_resistance_ohm(length, via.drill, PLATING_MM)
-                    self._raw.append(Piece(before[1], node, ohms, "via"))
+                    self._raw.append(Piece(before[1], node, ohms, "via", length=length))
                 before = (layer, node)
         for contacts in self._contacts.values():
             shapes = [shape for shape, _ in contacts]
@@ -129,7 +130,8 @@ class NetCopper:
                 if i < j:
                     self._join(contacts[i][1], contacts[j][1])
 
-    def _add_zones(self) -> None:
+    def _areas(self) -> Iterator[tuple[str, BaseGeometry]]:
+        """The filled copper of this net on each layer that has some."""
         # Teardrops only thicken a track where it meets its pad. The track is there as well.
         plain = Board(
             self.board.path, 0, "", None, self.board.copper_layers, [],
@@ -138,8 +140,11 @@ class NetCopper:
         )
         for layer in self.board.copper_layers:
             shape = Copper(plain).fills(layer, lambda net: net == self.net)
-            if shape.is_empty:
-                continue
+            if not shape.is_empty:
+                yield layer, shape
+
+    def _add_zones(self) -> None:
+        for layer, shape in self._areas():
             sheet = _Sheet(shape, self._node)
             self._sheets[layer] = sheet
             # Current crossing a square of copper meets the same resistance, whatever its size.
@@ -210,7 +215,7 @@ class NetCopper:
                              for low, high in covered[i]):
                     self._raw.append(Piece(
                         start, end, track_resistance_ohm(b - a, track.width, thickness),
-                        "track", layer, track.width, substring(line, a, b),
+                        "track", layer, track.width, substring(line, a, b), b - a,
                     ))
 
     def _join_tracks(self, lines: list, ends: list, cuts: list) -> None:
