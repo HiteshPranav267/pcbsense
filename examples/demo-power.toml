@@ -1,0 +1,10 @@
+# The currents for examples/demo-power.kicad_pcb: a 5 V LED strip and a radio module.
+# Use it with: pcbsense check examples/demo-power.kicad_pcb --config examples/demo-power.toml
+
+[power.rails."+5V"]
+source = "J1"
+loads = { J2 = 2.0, U1 = 0.5 }    # amps
+
+[power.rails."+3V3"]
+source = "U1"
+loads = { U2 = 0.5 }

@@ -77,6 +77,18 @@ def is_power(net: str, config: NetConfig) -> bool:
     )
 
 
+_VOLTS = re.compile(r"^[+-]?(\d+)(?:V(\d*)|\.(\d+)V)")
+
+
+def volts_from_name(net: str) -> float | None:
+    """+3V3 is 3.3, 12V is 12. Names such as VCC or VBUS do not say it."""
+    found = _VOLTS.match(leaf(net))
+    if not found:
+        return None
+    whole, after, decimals = found.groups()
+    return float(f"{whole}.{after or decimals or 0}") or None
+
+
 # Slow helper signals that share a name with a fast interface, e.g. HDMI_HPD or CLK_EN.
 _SLOW_WORD = re.compile(
     r"^(?:N?EN|ENABLE|OE|N?RE?SE?T|N?RSTN?|N?INT|IRQ|N?DET|DETECT|HPD|CEC|SCL|SDA|LEDS?\d*"

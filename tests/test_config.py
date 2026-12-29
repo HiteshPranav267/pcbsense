@@ -44,3 +44,19 @@ def test_unknown_rule(tmp_path):
 def test_example_settings_file_loads(board_path):
     example = board_path("x").parents[2] / "examples" / "pcbsense.toml"
     assert load_config(example) == Config()  # the example shows the defaults
+
+
+@pytest.mark.parametrize("rail", [
+    {"loads": {"U1": 1}}, {"source": "J1"}, {"source": "J1", "loads": {}},
+    {"source": "J1", "loads": {"U1": 0}}, {"source": "J1", "loads": {"U1": "2 A"}},
+    {"source": "J1", "loads": {"J1": 1}}, {"source": "J1", "loads": {"U1": 1}, "volts": -5},
+    {"source": "J1", "loads": {"U1": 1}, "amps": 5}, "J1",
+])
+def test_a_rail_that_makes_no_sense_is_an_error(rail):
+    with pytest.raises(ConfigError):
+        parse_config({"power": {"rails": {"+5V": rail}}})
+
+
+def test_the_power_example_can_be_used(board_path):
+    config = load_config(board_path("x").parents[2] / "examples" / "demo-power.toml")
+    assert config.power.rails["+5V"].loads == {"J2": 2.0, "U1": 0.5}

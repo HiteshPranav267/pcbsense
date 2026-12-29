@@ -5,6 +5,9 @@ Run `uv run python tests/make_boards.py` after changing it.
 Every board is 60 x 40 mm with its corner at (0, 0). Unless stated, one fast track runs
 along y = 20 from x = 10 to x = 50 on F.Cu. That makes the right answers easy to work out
 by hand. The expected results are in test_ground_gap.py.
+
+The boards that start with `rail_` have one +5V net from J1 to U1 instead. Their answers are in
+test_power.py.
 """
 
 from __future__ import annotations
@@ -134,6 +137,7 @@ def fracture(shape: Polygon) -> list[XY]:
 
 
 USB = "/USB_D+"
+RAIL = "+5V"
 MAIN = ((10.0, 20.0), (50.0, 20.0))
 SLOT = box(29.5, 10, 30.5, 28)  # 1 mm wide; ends 10 mm above and 8 mm below the track
 
@@ -222,8 +226,119 @@ def make_all() -> None:
     board.zone("GND", "B.Cu", PLANE)
     board.save("stale_fill")
 
+    make_rails()
     make_demo()
     make_demo("demo-fixed", fixed=True)
+    make_demo_power()
+
+
+def rail(width: float = 1, height: float = 1, **options) -> BoardWriter:
+    """J1 at x = 10 and U1 at x = 50, both on y = 20, with one pad each on +5V."""
+    board = BoardWriter(**options)
+    board.part("J1", "Supply", (10, 20), [(0, 0, width, height, RAIL)])
+    board.part("U1", "Load", (50, 20), [(0, 0, width, height, RAIL)])
+    return board
+
+
+def make_rails() -> None:
+    board = rail()
+    board.track(RAIL, *MAIN)
+    board.save("rail_track")
+
+    # The same way twice: straight, and a second track beside it that is equally long.
+    board = BoardWriter()
+    board.part("J1", "Supply", (10, 20), [(0, 0, 1, 5, RAIL)])
+    board.part("U1", "Load", (50, 20), [(0, 0, 1, 5, RAIL)])
+    board.track(RAIL, (10, 19), (50, 19))
+    board.track(RAIL, (10, 21), (50, 21))
+    board.save("rail_two_tracks")
+
+    # A 1 mm trunk to U1. U2 hangs on a thin branch in the middle.
+    board = rail()
+    board.track(RAIL, *MAIN, width=1)
+    board.track(RAIL, (30, 20), (30, 30), width=0.15)
+    board.part("U2", "Small_load", (30, 30), [(0, 0, 1, 1, RAIL)])
+    board.save("rail_branch")
+
+    # Half on top, half below, one via in the middle.
+    board = rail()
+    board.track(RAIL, (10, 20), (30, 20), width=1)
+    board.via(RAIL, (30, 20))
+    board.track(RAIL, (30, 20), (50, 20), layer="B.Cu", width=1)
+    board.header("U3", (50, 20), [RAIL])
+    board.save("rail_via")
+
+    # Wide track with a thin neck of 2 mm.
+    board = rail()
+    board.track(RAIL, (10, 20), (29, 20), width=1)
+    board.track(RAIL, (29, 20), (31, 20))
+    board.track(RAIL, (31, 20), (50, 20), width=1)
+    board.save("rail_neck")
+
+    # An inner layer, reached through the pins of two headers.
+    board = BoardWriter(("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"))
+    board.header("J1", (10, 20), [RAIL])
+    board.header("U1", (50, 20), [RAIL])
+    board.track(RAIL, *MAIN, layer="In1.Cu", width=0.5)
+    board.save("rail_inner")
+
+    # A strip of copper, 40 x 10 mm between two pads that are as high as the strip.
+    strip = box(10, 15, 50, 25)
+    board = rail(1, 10)
+    board.zone(RAIL, "F.Cu", strip, outline=strip)
+    board.save("rail_zone")
+
+    # The same strip, cut from above and below so that 2 x 2 mm is left in the middle.
+    board = rail(1, 10)
+    neck = strip - box(29, 14, 31, 19) - box(29, 21, 31, 26)
+    board.zone(RAIL, "F.Cu", neck, outline=strip)
+    board.save("rail_zone_neck")
+
+    board = rail()
+    board.zone(RAIL, "F.Cu", None, outline=strip)
+    board.save("rail_unfilled")
+
+    # Nothing meets on a centre line, but the copper overlaps: pad to track, track to track.
+    board = rail()
+    board.track(RAIL, (10, 20.6), (30, 20.6), width=0.5)
+    board.track(RAIL, (30.2, 20.2), (50, 20.2), width=0.5)
+    board.save("rail_overlap")
+
+    board = rail()
+    board.track(RAIL, (10, 20), (29, 20))
+    board.track(RAIL, (31, 20), (50, 20))
+    board.save("rail_broken")
+
+
+def make_demo_power() -> None:
+    """The practice board for currents: a 5 V LED strip and a radio, both on tracks too thin.
+
+    With 2 A for the strip (J2) and 0.5 A for the radio (U2), +5V gets hot. +3V3 stays cool,
+    but its long thin track loses too much voltage.
+    """
+    board = BoardWriter()
+    board.track("+5V", (6, 8), (10, 6), (50, 6), (54, 8), width=0.3)
+    board.track("+5V", (6, 8), (3, 11), (3, 25), (6, 28), width=0.6)
+    board.track("/LED_DATA", (54, 10.54), (50, 7.6), (24, 7.6), (24, 16), (42.4, 16))
+    board.track("+3V3", (12, 28), (12, 35), (56, 35), (56, 20), (53.4, 20), width=0.15)
+    board.track("/SD_CLK", (42.4, 20), (30, 20), (30, 24.4))
+    board.track("GND", (8, 32), (8, 34))
+    board.via("GND", (8, 34))
+    board.track("GND", (53.4, 24), (53.4, 26))
+    board.via("GND", (53.4, 26))
+    board.header("J1", (6, 8), ["+5V", "GND"], pitch=5.08)
+    board.header("J2", (54, 8), ["+5V", "/LED_DATA", "GND"])
+    board.part("U1", "3V3_Regulator", (9, 30), [
+        (-3, -2, 1.4, 1.2, "+5V"), (3, -2, 1.4, 1.2, "+3V3"), (-1, 2, 1.4, 1.2, "GND"),
+    ])
+    board.part("U2", "Radio_module", (47.9, 20), [
+        (-5.5, -4, 1.2, 0.8, "/LED_DATA"), (-5.5, 0, 1.2, 0.8, "/SD_CLK"),
+        (5.5, 0, 1.2, 0.8, "+3V3"), (5.5, 4, 1.2, 0.8, "GND"),
+    ])
+    board.part("U3", "SD_card", (30, 25), [(0, -0.6, 0.8, 1.2, "/SD_CLK")])
+    holes = [Point(54, 8).buffer(1.35), Point(6, 8).buffer(1.35), Point(54, 10.54).buffer(1.35)]
+    board.zone("GND", "B.Cu", PLANE - unary_union(holes))
+    board.save("demo-power")
 
 
 def make_demo(name: str = "demo", fixed: bool = False) -> None:

@@ -6,6 +6,7 @@ your configuration is worse than one that stops.
 
 from __future__ import annotations
 
+import math
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -68,6 +69,45 @@ class GroundGapConfig:
 
 
 @dataclass
+class RailConfig:
+    """Who supplies one power net, and how much current each part takes from it, in amps.
+
+    A board file does not say this, and the chip's datasheet only gives a limit. So it is
+    always the user who knows it. Nothing is guessed.
+    """
+
+    source: str
+    loads: dict[str, float]
+    volts: float | None = None  # None: read it from the net name, e.g. +3V3
+
+
+@dataclass
+class PowerConfig:
+    """Without rails, nothing is checked. The reason for each default is next to it."""
+
+    # 10 °C is the usual cautious choice with the IPC-2221 formula. It keeps the board cool
+    # enough that parts next to the track do not notice.
+    max_rise_c: float = 10.0
+
+    # 40 °C on top of a warm box (60 °C) is 100 °C, too hot to touch and close to where
+    # ordinary FR-4 starts to soften (from about 130 °C).
+    high_rise_c: float = 40.0
+
+    # Many 3.3 V and 5 V chips accept 5 % less than their nominal supply. The regulator is
+    # often 1 to 2 % off by itself, so 3 % is left for the copper.
+    max_drop_percent: float = 3.0
+
+    # 1 oz copper, the usual choice. Only used if the board's own stackup does not say it.
+    copper_um: float = 35.0
+
+    # A short thin piece gives its heat to the wider copper at both ends. The formula is for
+    # a long track, so it does not fit there. 3 mm covers the narrow way into a chip's pin.
+    short_neck_mm: float = 3.0
+
+    rails: dict[str, RailConfig] = field(default_factory=dict)
+
+
+@dataclass
 class RulesConfig:
     mute: list[str] = field(default_factory=list)
 
@@ -76,10 +116,11 @@ class RulesConfig:
 class Config:
     nets: NetConfig = field(default_factory=NetConfig)
     ground_gap: GroundGapConfig = field(default_factory=GroundGapConfig)
+    power: PowerConfig = field(default_factory=PowerConfig)
     rules: RulesConfig = field(default_factory=RulesConfig)
 
 
-KNOWN_RULES = ("GND-GAP", "GND-NONE", "GND-POWER-REF")
+KNOWN_RULES = ("GND-GAP", "GND-NONE", "GND-POWER-REF", "PWR-WIDTH", "PWR-DROP")
 
 
 def load_config(path: str | Path | None) -> Config:
@@ -103,13 +144,43 @@ def load_config(path: str | Path | None) -> Config:
 
 
 def parse_config(data: dict[str, Any]) -> Config:
-    sections = {"nets": NetConfig, "ground_gap": GroundGapConfig, "rules": RulesConfig}
+    sections = {
+        "nets": NetConfig, "ground_gap": GroundGapConfig, "power": PowerConfig,
+        "rules": RulesConfig,
+    }
     unknown = set(data) - set(sections)
     if unknown:
         raise ConfigError(f"Unknown section: [{sorted(unknown)[0]}]")
-    return Config(**{
+    config = Config(**{
         name: _section(cls, name, data.get(name, {})) for name, cls in sections.items()
     })
+    for key in ("max_rise_c", "copper_um"):
+        if getattr(config.power, key) <= 0:
+            raise ConfigError(f"[power] {key} must be above 0")
+    config.power.rails = {net: _rail(net, rail) for net, rail in config.power.rails.items()}
+    return config
+
+
+def _rail(net: str, data: Any) -> RailConfig:
+    label = f'[power.rails."{net}"]'
+    if not isinstance(data, dict):
+        raise ConfigError(f"{label} must be a section")
+    unknown = set(data) - {"source", "loads", "volts"}
+    if unknown:
+        raise ConfigError(f"Unknown setting '{sorted(unknown)[0]}' in {label}")
+    source, loads, volts = data.get("source"), data.get("loads"), data.get("volts")
+    if not isinstance(source, str) or not source:
+        raise ConfigError(f'{label} needs the part that supplies it, e.g. source = "U3"')
+    if not isinstance(loads, dict) or not loads or not all(
+        _is_number(amps) and 0 < amps < math.inf for amps in loads.values()
+    ):
+        raise ConfigError(f"{label} needs parts and their current in amps, "
+                          "e.g. loads = { U1 = 0.3 }")
+    if source in loads:
+        raise ConfigError(f"{label}: {source} cannot be the source and a load")
+    if volts is not None and not (_is_number(volts) and 0 < volts < math.inf):
+        raise ConfigError(f"{label} volts must be a number above 0")
+    return RailConfig(source, {part: float(amps) for part, amps in loads.items()}, volts)
 
 
 def _section(cls: type, name: str, data: Any) -> Any:
@@ -120,6 +191,10 @@ def _section(cls: type, name: str, data: Any) -> Any:
     for key, given in data.items():
         if key not in known:
             raise ConfigError(f"Unknown setting '{key}' in [{name}]")
+        if key == "rails":  # tables in a table: they are checked one by one, in _rail
+            if not isinstance(given, dict):
+                raise ConfigError("[power] rails must be a section for each power net")
+            continue
         _check_type(f"[{name}] {key}", given, getattr(defaults, key))
     return cls(**data)
 

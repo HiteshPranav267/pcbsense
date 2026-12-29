@@ -16,6 +16,7 @@ from pcbsense.app.session import Session, call, to_toml
 from pcbsense.app.whatif import WhatIf, apply
 from pcbsense.checks import run_checks
 from pcbsense.config import Config, load_config, parse_config
+from pcbsense.copper import Copper
 from pcbsense.parser import BoardError, load_board
 
 ROOT = Path(__file__).parents[1]
@@ -220,9 +221,76 @@ def test_mistakes_get_a_readable_answer(server):
         assert json.loads(text)["error"]
 
 
+# ---- currents
+
+RAILS = {
+    "+5V": {"source": "J1", "loads": {"J2": 2, "U1": 0.5}, "volts": None},
+    "+3V3": {"source": "U1", "loads": {"U2": 0.5}},
+}
+
+
+@pytest.fixture
+def power(board_path):
+    session = Session()
+    session.open_text("p.kicad_pcb", board_path("demo-power").read_text(encoding="utf-8"))
+    return session
+
+
+def test_the_page_offers_the_supply_nets(power):
+    answer = power.check({})
+    assert answer["results"][1]["status"] == "not checked"
+    five = next(rail for rail in answer["rails"] if rail["name"] == "+5V")
+    assert (five["volts"], five["width"], five["given"]) == (5, 0.3, None)
+    assert [part["ref"] for part in five["parts"]] == ["J1", "J2", "U1"]
+    assert "GND" not in [rail["name"] for rail in answer["rails"]]
+
+
+def test_currents_from_the_page(power):
+    assert len(titles(power.check({"rails": RAILS}))) == 3
+    assert titles(power.check({"rails": {**RAILS, "+5V": None}})) == [
+        "+3V3 loses too much voltage on the way to U2"
+    ]
+
+
+def test_a_wider_track_repairs_it(power):
+    def tried(**widths):
+        names = {"five": "+5V", "three": "+3V3"}
+        change = {"widths": {names[key]: mm for key, mm in widths.items()}}
+        return power.check({"rails": RAILS, "whatif": change})
+
+    assert titles(tried(five=0.8)) == ["+3V3 loses too much voltage on the way to U2"]
+    good = tried(five=0.8, three=0.3)
+    assert titles(good) == []
+    assert good["too_close"] == []
+    # /LED_DATA has a corner at (50, 7.6). +5V slants down there, 4 mm across for 2 mm down, so
+    # the corner is 1.6 * 4 / sqrt(20) = 1.431 mm from its centre line. Less half of the
+    # 0.25 mm track and 0.2 mm clearance, 1.106 mm is left: a track of 2.21 mm.
+    assert tried(five=2.2)["too_close"] == []
+    assert tried(five=2.22)["too_close"] == [
+        {"net": "+5V", "width": 2.22, "others": ["/LED_DATA"]}
+    ]
+
+
+def test_ground_copper_moves_away_from_a_wider_track(board_path):
+    board = load_board(board_path("track_in_plane"))
+    wide = apply(board, Config(), WhatIf(widths=(("/LED", 2.0),)))
+    before, after = (Copper(b).fills("B.Cu", lambda net: net == "GND") for b in (board, wide))
+    led = LineString([(30, 8), (30, 32)])
+    assert after.area < before.area
+    assert after.distance(led) == pytest.approx(1.5, abs=0.02)  # half of 2 mm, and 0.5 mm
+
+
+def test_saved_currents_can_be_read_again(power, tmp_path):
+    power.check({"rails": RAILS})
+    file = tmp_path / "mine.toml"
+    file.write_text(power.settings(), encoding="utf-8")
+    assert load_config(file) == power.config
+    assert '[power.rails."+5V"]' in file.read_text(encoding="utf-8")
+
+
 # ---- files that must stay the same
 
-@pytest.mark.parametrize("name", ["demo", "demo-fixed"])
+@pytest.mark.parametrize("name", ["demo", "demo-fixed", "demo-power"])
 def test_the_page_uses_the_example_boards(name):
     file = f"{name}.kicad_pcb"
     assert (WEB / file).read_text(encoding="utf-8") == (ROOT / "examples" / file).read_text(

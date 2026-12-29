@@ -2,7 +2,15 @@ import pytest
 
 from pcbsense.config import NetConfig
 from pcbsense.model import Confidence
-from pcbsense.nets import find_fast_nets, is_ground, is_power, leaf, matches, rise_time_ns
+from pcbsense.nets import (
+    find_fast_nets,
+    is_ground,
+    is_power,
+    leaf,
+    matches,
+    rise_time_ns,
+    volts_from_name,
+)
 
 
 def fast(*names: str, **settings) -> dict[str, Confidence]:
@@ -88,3 +96,9 @@ def test_fastest_rise_time_is_used():
     config = NetConfig(rise_time_ns={"USB*": 4.0, "USB_D+": 0.5})
     assert rise_time_ns("/USB_D+", config) == 0.5
     assert rise_time_ns("/CLK", config) is None
+
+
+def test_volts_from_the_name():
+    for name, volts in [("+3V3", 3.3), ("/pwr/+5V", 5), ("12V", 12), ("+1.8V", 1.8), ("-12V", 12),
+                        ("+3V3_MCU", 3.3), ("+3.3V", 3.3), ("VCC", None), ("/VBUS", None)]:
+        assert volts_from_name(name) == volts, name

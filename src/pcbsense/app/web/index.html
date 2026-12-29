@@ -11,7 +11,7 @@
 <body>
 <header>
   <h1>PCBSense</h1>
-  <p id="intro">Finds places on a circuit board where a fast signal loses its way home.</p>
+  <p id="intro">Finds places on a circuit board where a fast signal loses its way home, or a supply track is too thin.</p>
   <div class="actions">
     <button id="practice" type="button" hidden>Practice board</button>
     <button id="save-report" type="button">Save report</button>
@@ -44,7 +44,7 @@
       <li><i class="k-ground"></i>ground copper below</li>
       <li><i class="k-power"></i>power copper below</li>
       <li><i class="k-other"></i>other copper</li>
-      <li><i class="k-gap"></i>no ground below</li>
+      <li><i class="k-gap"></i>problem</li>
     </ul>
    </div>
   </section>
@@ -57,17 +57,19 @@
       <button role="tab" id="tab-problems" aria-controls="problems" aria-selected="true">Problems</button>
       <button role="tab" id="tab-repair" aria-controls="repair" aria-selected="false" tabindex="-1">Try a repair</button>
       <button role="tab" id="tab-settings" aria-controls="settings" aria-selected="false" tabindex="-1">Fast nets</button>
+      <button role="tab" id="tab-currents" aria-controls="currents" aria-selected="false" tabindex="-1">Currents</button>
       <button role="tab" id="tab-checklist" aria-controls="checklist" aria-selected="false" tabindex="-1">First power-on</button>
     </div>
     <div role="tabpanel" id="problems" aria-labelledby="tab-problems"></div>
     <div role="tabpanel" id="repair" aria-labelledby="tab-repair" hidden></div>
     <div role="tabpanel" id="settings" aria-labelledby="tab-settings" hidden></div>
+    <div role="tabpanel" id="currents" aria-labelledby="tab-currents" hidden></div>
     <div role="tabpanel" id="checklist" aria-labelledby="tab-checklist" hidden></div>
     <footer>
       <p id="private"></p>
       <p><a href="https://github.com/HiteshPranav267/pcbsense/blob/main/docs/PCBSense_User_Manual.pdf">Manual (PDF)</a>
       <a href="https://github.com/HiteshPranav267/pcbsense">Code on GitHub</a></p>
-      <p>An early warning, not a sign-off. It looks for ground gaps only. Run KiCad's own check too.</p>
+      <p>An early warning, not a sign-off. It looks for ground gaps and thin supply tracks only. Run KiCad's own check too.</p>
     </footer>
   </aside>
 </main>

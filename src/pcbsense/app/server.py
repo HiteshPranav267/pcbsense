@@ -27,7 +27,7 @@ KINDS = {
 }
 PAGES = (
     "index.html", "app.js", "backend.js", "board.js", "style.css",
-    "demo.kicad_pcb", "demo-fixed.kicad_pcb",
+    "demo.kicad_pcb", "demo-fixed.kicad_pcb", "demo-power.kicad_pcb",
     "fonts/fira-Regular.woff2", "fonts/fira-SemiBold.woff2", "fonts/fira-ExtraBold.woff2",
 )
 # The page may load and send only to this server, so a board cannot leave the computer.

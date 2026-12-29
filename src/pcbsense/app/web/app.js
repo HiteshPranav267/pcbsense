@@ -2,7 +2,11 @@ import { call, local, readyMade, watched } from "./backend.js"
 import { BoardView } from "./board.js"
 
 const $ = (id) => document.getElementById(id)
-const PRACTICE = "demo.kicad_pcb", REPAIRED = "demo-fixed.kicad_pcb"
+const PRACTICE = "demo.kicad_pcb", REPAIRED = "demo-fixed.kicad_pcb", POWER = "demo-power.kicad_pcb"
+const POWER_RAILS = {
+  "+5V": { source: "J1", loads: { J2: 2, U1: 0.5 } },
+  "+3V3": { source: "U1", loads: { U2: 0.5 } },
+}
 
 // Builds an element: el("p", { class: "x", onclick }, "text", child)
 function el(tag, attributes = {}, ...children) {
@@ -23,6 +27,8 @@ const WORDS = {
   "net": "All the copper that belongs to one connection. Every net has a name, such as GND.",
   "clearance": "The empty ring that is left around a pin or a track, so that the ground copper does not touch it.",
   "detour": "The extra distance the return current has to travel to get around a gap. PCBSense estimates it from the shape of the gap. It is not a field simulation.",
+  "voltage drop": "A track is a small resistor. Current through it uses up a bit of voltage (Ohm's law), and that bit is missing at the chip.",
+  "supply net": "The copper that brings power to the chips, such as +5V or +3V3.",
   "refill": "KiCad works out the ground copper again when you press B. Do this after every change, and then save.",
 }
 const word = (term, shown = term) => el("button", {
@@ -34,7 +40,7 @@ const state = {
   data: null, original: null, open: 0, stamp: "0", text: null, name: "",
   layer: "", choices: null, mission: null, reading: false,
 }
-const freshChoices = () => ({ fast: [], ignore: [], limits: {}, whatif: { removed: [], clearance: null } })
+const freshChoices = () => ({ fast: [], ignore: [], limits: {}, rails: {}, whatif: { removed: [], clearance: null, widths: {} } })
 
 const findings = (data = state.data) => data.results.flatMap((r) => r.findings)
 const problems = (data = state.data) => findings(data).filter((f) => f.severity !== "info")
@@ -70,9 +76,8 @@ function notice(text) {
   $("notice").textContent = text
 }
 
-async function openBoard(name, text, { keep = false } = {}) {
-  const choices = keep ? state.choices : freshChoices()
-  if (!keep) choices.whatif = freshChoices().whatif
+async function openBoard(name, text, { keep = false, rails = {} } = {}) {
+  const choices = keep ? state.choices : { ...freshChoices(), rails }
   const loading = local || pythonReady ? "Checking the board" : "Starting the checker. The first time takes a few seconds"
   const data = await ask("open", { name, text, choices }, loading)
   pythonReady ||= !!data
@@ -90,7 +95,10 @@ async function recheck() {
   if (data) show(data)
 }
 
-const repairing = () => state.choices.whatif.removed.length > 0 || state.choices.whatif.clearance !== null
+const repairing = () => {
+  const { removed, clearance, widths } = state.choices.whatif
+  return removed.length > 0 || clearance !== null || Object.keys(widths).length > 0
+}
 
 // ---------------------------------------------------------------- showing an answer
 function show(data, { newBoard = false } = {}) {
@@ -100,6 +108,8 @@ function show(data, { newBoard = false } = {}) {
   if (newBoard) {
     state.open = 0
     state.reading = false
+    state.drafts = {}
+    state.added = []
     state.layer = findings()[0]?.layer ?? names.find((n) => data.routes.some((r) => r.layer === n)) ?? names[0]
     $("layer").replaceChildren(...names.map((n) => el("option", { value: n }, n)))
     state.mission = data.file === PRACTICE && !(local && state.stamp !== "0") ? 0 : null
@@ -117,6 +127,7 @@ function show(data, { newBoard = false } = {}) {
   renderProblems()
   renderRepair()
   renderSettings()
+  renderCurrents(newBoard)
   renderChecklist()
   story()
   mission()
@@ -140,24 +151,30 @@ function below(layer) {
 }
 
 function verdict() {
-  const status = state.data.results[0].status
+  const [ground, power] = state.data.results
   const now = problems().length
   const box = $("verdict")
-  box.className = status !== "checked" ? "unsure" : now ? "bad" : "good"
-  if (status === "not checked") {
+  const nothing = ground.status === "not checked" && power.status === "not checked"
+  const complete = ground.status === "checked" && (power.status === "checked" || !given().length)
+  box.className = nothing ? "unsure" : now ? "bad" : complete ? "good" : "unsure"
+  if (nothing) {
     box.textContent = "Not checked. This is not a pass."
   } else if (repairing()) {
     const before = problems(state.original).length
     box.textContent = now < before
       ? now ? `With your repair: ${plural(now, "problem")} instead of ${before}.` : "Your repair works: no problems left."
       : `With your repair there ${now === 1 ? "is" : "are"} still ${plural(now, "problem")}.`
+  } else if (now) {
+    box.textContent = `${plural(now, "problem")} on this board.`
   } else {
-    const nets = state.data.nets.filter((n) => n.fast).length
-    box.textContent = now
-      ? `${plural(now, "problem")} on this board.`
-      : `No ground gaps under the ${plural(nets, "fast net")} that ${nets === 1 ? "was" : "were"} checked${status === "checked" ? "" : ", but the check is not complete"}.`
+    const nets = state.data.nets.filter((n) => n.fast).length, said = []
+    if (ground.status !== "not checked") said.push(`No ground gaps under the ${plural(nets, "fast net")} that ${nets === 1 ? "was" : "were"} checked${ground.status === "checked" ? "" : ", but the check is not complete"}.`)
+    if (power.status !== "not checked") said.push("The supply tracks can carry the currents you gave.")
+    box.textContent = said.join(" ")
   }
 }
+
+const given = () => state.data.rails.filter((r) => r.given)
 
 // ---------------------------------------------------------------- problems
 const LEVEL = { high: "serious", medium: "worth fixing", low: "probably fine", info: "good to know" }
@@ -165,28 +182,36 @@ const LEVEL = { high: "serious", medium: "worth fixing", low: "probably fine", i
 function renderProblems() {
   const box = $("problems")
   const { results, warnings } = state.data
-  const notes = [...warnings, ...results.flatMap((r) => (r.status === "not checked" ? [r.summary, ...r.notes] : r.notes))]
+  const [ground, power] = results
+  // Without currents the power check has nothing to say yet. That is an invitation, not a warning.
+  const said = given().length ? results : [ground]
+  const notes = [...warnings, ...said.flatMap((r) => (r.status === "not checked" ? [r.summary, ...r.notes] : r.notes))]
   box.replaceChildren(...notes.map((n) => el("p", { class: "note" }, n)))
-  if (results[0].status === "not checked") {
-    if (/fast nets/.test(results[0].summary)) box.append(el("button", { type: "button", onclick: () => tab("settings") }, "Choose the fast nets"))
-    return
-  }
+  if (ground.status === "not checked" && /fast nets/.test(ground.summary)) box.append(el("button", { type: "button", onclick: () => tab("settings") }, "Choose the fast nets"))
   findings().forEach((f, i) => {
-    const level = f.confidence === "high" ? "" : `, ${f.confidence} confidence that this net is fast`
+    const supply = f.rule_id.startsWith("PWR")
+    const level = f.confidence === "high" ? "" : supply ? `, ${f.confidence} confidence` : `, ${f.confidence} confidence that this net is fast`
     const item = el("details", { name: "finding", "data-finding": i, open: i === state.open && state.reading },
       el("summary", { onclick: (e) => { e.preventDefault(); item.open ? (item.open = false) : openFinding(i) } },
         el("b", { class: `no ${f.severity}` }, String(i + 1)), el("span", {}, f.title, el("small", {}, LEVEL[f.severity] + level))),
       el("div", { class: "actions" },
-        f.gap_paths.length && f.severity !== "info" ? el("button", { type: "button", class: "strong", onclick: () => { openFinding(i); play() } }, "Show me") : null,
-        f.rule_id === "GND-GAP" ? el("button", { type: "button", onclick: () => { state.open = i; tab("repair") } }, "Try a repair") : null),
+        f.return_paths.length && f.severity !== "info" ? el("button", { type: "button", class: "strong", onclick: () => { openFinding(i); play() } }, "Show me") : null,
+        f.rule_id === "GND-GAP" ? el("button", { type: "button", onclick: () => { state.open = i; tab("repair") } }, "Try a repair") : null,
+        supply ? el("button", { type: "button", class: "strong", onclick: () => tab("repair") }, "Try a wider track") : null),
       ...parts([["What is wrong", f.what], ["How to fix it", f.fix]]),
       el("details", { class: "more" }, el("summary", {}, "Why it matters, and how to test it"), ...parts([["Why it matters", f.why], ["How to test it", f.bench_test]])),
       el("p", { class: "small" }, `Measured: ${f.measured}. ${f.x === null ? f.layer : `In KiCad: ${f.layer}, x ${f.x.toFixed(2)} mm, y ${f.y.toFixed(2)} mm`}.`))
     box.append(item)
   })
-  if (!findings().length) {
+  if (!ground.findings.length && ground.status !== "not checked") {
     box.append(el("p", {}, "Every fast signal that was checked has ", word("ground copper", "ground"), " under it all the way. Send a signal to see it."))
     box.append(el("p", {}, "PCBSense can only check nets it knows to be fast. Look through the list under ", el("button", { type: "button", class: "link", onclick: () => tab("settings") }, "Fast nets"), "."))
+  }
+  if (power.status === "not checked" && !given().length) {
+    box.append(
+      el("h3", {}, "Supply tracks: not checked yet"),
+      el("p", {}, "Say how much current each part takes, and PCBSense finds supply tracks that get hot or lose too much voltage."),
+      el("button", { type: "button", onclick: () => tab("currents") }, "Enter the currents"))
   }
 }
 
@@ -244,16 +269,19 @@ function pick(hit) {
   view.pick(hit.net, hit.layer)
   const net = state.data.nets.find((n) => n.name === hit.net)
   const plane = below(state.layer).includes(hit.layer)
+  const rail = state.data.rails.find((r) => r.name === hit.net && (r.power || r.given))
   $("card").replaceChildren(
     el("button", { type: "button", class: "close", "aria-label": "Close", onclick: closeCard }, "×"),
     el("strong", {}, label(hit.net)),
     el("p", {}, plane ? `This track runs on ${hit.layer}, in the ground copper. It cuts a slot into it.`
+      : rail && !net?.fast ? `On ${hit.layer}. It is a supply net. ${rail.given ? "You gave its currents." : "Its currents are not known yet."}`
       : net?.fast ? `On ${hit.layer}. It was checked as a fast net: ${net.reason}.`
       : `On ${hit.layer}. It was not checked, because it does not look fast.`),
     el("div", { class: "actions" },
       plane ? el("button", { type: "button", class: "strong", onclick: () => remove(hit.net, hit.layer) }, "Take it off this layer") : null,
       !plane && net?.fast ? el("button", { type: "button", class: "strong", onclick: () => { closeCard(); play(hit.net) } }, "Send a signal") : null,
-      !plane && net ? el("button", { type: "button", onclick: () => setFast(hit.net, !net.fast) }, net.fast ? "It is not fast" : "It is fast, check it") : null))
+      rail ? el("button", { type: "button", class: plane ? "" : "strong", onclick: () => { closeCard(); showRail(rail.name) } }, rail.given ? "See its currents" : "Enter its currents") : null,
+      !plane && net && !rail ? el("button", { type: "button", onclick: () => setFast(hit.net, !net.fast) }, net.fast ? "It is not fast" : "It is fast, check it") : null))
   $("card").hidden = false
 }
 
@@ -271,17 +299,55 @@ function remove(net, layer) {
 }
 
 function renderRepair() {
-  const box = $("repair"), { whatif } = state.choices, original = state.original
+  const box = $("repair"), original = state.original
   // The gap that is being repaired may be gone now, so look for its neighbours on the real board.
   const gaps = findings(original).filter((f) => f.rule_id === "GND-GAP")
-  if (!gaps.length) {
-    box.replaceChildren(el("p", {}, "There is no gap to repair on this board."))
+  const rails = given().filter((r) => r.width !== null && state.data.results[1].loads.some((l) => l.net === r.name))
+  if (!gaps.length && !rails.length) {
+    box.replaceChildren(el("p", {}, "There is nothing to repair on this board."))
     return
   }
   const target = findings()[state.open]?.rule_id === "GND-GAP" ? findings()[state.open] : null
   const near = target ? view.blockers(target) : []
   box.replaceChildren(el("p", {}, "Try an idea here before you change the board in KiCad. Your file is not touched."))
+  const widthFirst = findings()[state.open]?.rule_id.startsWith("PWR")
+  if (widthFirst) repairWidths(box, rails)
+  if (gaps.length) repairGaps(box, original, near, target)
+  if (!widthFirst) repairWidths(box, rails)
+  if (repairing()) {
+    box.append(
+      el("button", { type: "button", onclick: () => { state.choices.whatif = freshChoices().whatif; recheck() } }, "Undo all"),
+      el("p", { class: "small" }, "This is a quick estimate of the new copper. To be sure, make the change in KiCad, ", word("refill"), ", save, and check the board again."))
+  }
+}
 
+function repairWidths(box, rails) {
+  if (!rails.length) return
+  const { widths } = state.choices.whatif
+  box.append(el("h3", {}, "Make a supply track wider"))
+  for (const rail of rails) {
+    const now = widths[rail.name] ?? rail.width
+    const value = el("output", {}, `${now.toFixed(2)} mm`)
+    const slider = el("input", {
+      type: "range", id: `width-${rail.name}`, min: rail.width, max: Math.max(3, rail.width * 2), step: 0.05, value: now,
+      oninput: () => { value.textContent = `${(+slider.value).toFixed(2)} mm` },
+      onchange: () => {
+        if (slider.value - rail.width < 0.01) delete widths[rail.name]
+        else widths[rail.name] = +slider.value
+        recheck()
+      },
+    })
+    const close = state.data.too_close.find((c) => c.net === rail.name)
+    box.append(
+      el("div", { class: "row slider" }, el("label", { for: `width-${rail.name}` }, `${rail.label}, at least`), slider, value),
+      ...lost(rail.name),
+      close ? el("p", { class: "note" }, `No room: at this width it comes closer than 0.2 mm to ${close.others.slice(0, 4).map(label).join(", ")}${close.others.length > 4 ? ` and ${close.others.length - 4} more` : ""}.`)
+        : widths[rail.name] ? el("p", { class: "small" }, "It does not come too close to other tracks and pins.") : "")
+  }
+}
+
+function repairGaps(box, original, near, target) {
+  const { whatif } = state.choices
   box.append(el("h3", {}, "Take a track out of the ground copper"))
   for (const [net, layer] of whatif.removed) {
     box.append(el("div", { class: "row" }, el("span", {}, `${label(net)} is off ${layer}`), el("button", {
@@ -307,11 +373,6 @@ function renderRepair() {
     el("p", {}, "A smaller ", word("clearance"), " lets the ground copper flow between the pins."),
     el("div", { class: "row slider" }, el("label", { for: "clearance" }, "Clearance"), slider, value),
     el("p", { class: "small" }, `This board uses ${normal} mm. Check your board maker's minimum before you go lower.`))
-  if (repairing()) {
-    box.append(
-      el("button", { type: "button", onclick: () => { state.choices.whatif = freshChoices().whatif; recheck() } }, "Undo all"),
-      el("p", { class: "small" }, "This is a quick estimate of the new copper. To be sure, make the change in KiCad, ", word("refill"), ", save, and check the board again."))
-  }
 }
 
 // ---------------------------------------------------------------- fast nets and limits
@@ -359,6 +420,103 @@ function renderSettings() {
     el("p", { class: "small" }, "They work with the command line too: --config pcbsense.toml"))
   fill()
   if (hadFocus) { $("search")?.focus(); $("search")?.setSelectionRange(search.length, search.length) }
+}
+
+// ---------------------------------------------------------------- currents
+const millivolts = (v) => { const mv = v * 1000; return mv < 1 ? mv.toFixed(1) : String(+mv.toPrecision(2)) }
+
+// One line for each part that takes current from this net.
+function lost(net) {
+  return state.data.results[1].loads.filter((l) => l.net === net).map((l) => el("p", { class: "small" },
+    `${l.part} gets ${millivolts(l.drop_low)} to ${millivolts(l.drop_high)} mV less than ${l.source}`,
+    l.volts ? ` (${((100 * l.drop_low) / l.volts).toFixed(1)} to ${((100 * l.drop_high) / l.volts).toFixed(1)} %).` : "."))
+}
+
+function draft(rail) {
+  return state.drafts[rail.name] ??= {
+    source: rail.given?.source ?? "", volts: rail.given?.volts ?? "",
+    loads: Object.fromEntries(Object.entries(rail.given?.loads ?? {}).map(([part, amps]) => [part, +(amps * 1000).toPrecision(6)])),
+  }
+}
+
+// Only a net with a source and at least one current is sent to the checker.
+function applyDraft(rail) {
+  const { source, volts, loads } = draft(rail)
+  const amps = Object.fromEntries(Object.entries(loads).filter(([part, mA]) => part !== source && +mA > 0).map(([part, mA]) => [part, mA / 1000]))
+  const ready = source && Object.keys(amps).length
+  if (!ready && !rail.given) return
+  state.choices.rails[rail.name] = ready ? { source, loads: amps, volts: +volts > 0 ? +volts : null } : null
+  recheck()
+}
+
+function renderCurrents(fresh) {
+  const box = $("currents"), { rails, file } = state.data
+  const fill = () => {
+    for (const p of box.querySelectorAll("[data-net]")) {
+      const rail = rails.find((r) => r.name === p.dataset.net)
+      p.replaceChildren(...(rail?.given ? lost(rail.name) : []))
+    }
+  }
+  // Do not rebuild a form while someone types in it.
+  if (!fresh && box.contains(document.activeElement)) return fill()
+  const shown = rails.filter((r) => r.power || r.given || state.added.includes(r.name))
+  const others = rails.filter((r) => !shown.includes(r))
+  box.replaceChildren(
+    el("p", {}, "The board file does not say how much current flows. You know it, or the datasheets do. Fill in one ", word("supply net"), " and PCBSense works out how much goes through each track, how warm it gets, and the ", word("voltage drop"), "."),
+    file === POWER ? "" : el("button", { type: "button", onclick: openPower }, "Show me on a practice board"),
+    ...shown.map(railForm),
+    others.length ? el("select", {
+      "aria-label": "Add another net",
+      onchange: (e) => { state.added.push(e.target.value); state.openRail = e.target.value; e.target.blur(); renderCurrents(true) },
+    }, el("option", { value: "" }, "Add another net"), ...others.map((r) => el("option", { value: r.name }, r.label))) : "",
+    given().length ? el("button", { type: "button", onclick: () => save("settings", "pcbsense.toml", "text/plain") }, "Save these settings") : "",
+    el("p", { class: "small" }, "Only the supply side is worked out. The way back through ground loses a little more."))
+  fill()
+}
+
+function railForm(rail) {
+  const mine = draft(rail)
+  // A capacitor takes no steady current, so it is not asked about.
+  const parts = rail.parts.filter((p) => !/^C\d/.test(p.ref))
+  const loads = el("ul", { class: "nets amps" })
+  const list = () => loads.replaceChildren(...parts.filter((p) => p.ref !== mine.source).map((p) => el("li", {}, el("label", {},
+    el("span", {}, p.ref, el("small", {}, p.value)),
+    el("input", {
+      type: "number", min: 0, step: "any", inputmode: "decimal", placeholder: "0", value: mine.loads[p.ref] ?? "",
+      oninput: (e) => { mine.loads[p.ref] = e.target.value },
+      onchange: () => applyDraft(rail),
+    }), "mA"))))
+  list()
+  const id = `rail-${rail.name}`
+  const item = el("details", { "data-rail": rail.name, open: state.openRail === rail.name || (!!rail.given && given().length < 4) },
+    el("summary", {}, el("span", {}, rail.label, el("small", {}, rail.given ? `from ${rail.given.source}` : `${plural(rail.parts.length, "part")}, no current given`))),
+    el("div", { class: "row" }, el("label", { for: id }, "The power comes from"),
+      el("select", { id, onchange: (e) => { mine.source = e.target.value; list(); applyDraft(rail) } },
+        el("option", { value: "" }, "Choose a part"),
+        ...parts.map((p) => el("option", { value: p.ref, selected: p.ref === mine.source }, p.value ? `${p.ref} (${p.value})` : p.ref)))),
+    rail.volts === null ? el("div", { class: "row" }, el("label", { for: `${id}-volts` }, "Its voltage"), el("span", {}, el("input", {
+      type: "number", id: `${id}-volts`, min: 0, step: "any", inputmode: "decimal", value: mine.volts,
+      oninput: (e) => { mine.volts = e.target.value }, onchange: () => applyDraft(rail),
+    }), " V")) : "",
+    el("p", {}, "How much does each part take at most?"), loads,
+    el("div", { "data-net": rail.name }))
+  return item
+}
+
+function showRail(name) {
+  state.openRail = name
+  if (!state.data.rails.find((r) => r.name === name).power) state.added.push(name)
+  tab("currents")
+  renderCurrents(true)
+  $("currents").querySelector(`[data-rail="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "nearest" })
+}
+
+async function openPower() {
+  const text = await (await fetch(POWER)).text()
+  if (!(await openBoard(POWER, text, { rails: structuredClone(POWER_RAILS) }))) return
+  $("guide").hidden = false
+  $("guide").replaceChildren(el("h2", {}, "A lamp, a radio and thin tracks"),
+    el("p", {}, "An LED strip on J2 takes 2 A, and the radio U2 takes 0.5 A. Open a problem to see which track is too thin, then press ", el("b", {}, "Try a wider track"), "."))
 }
 
 // ---------------------------------------------------------------- first power-on

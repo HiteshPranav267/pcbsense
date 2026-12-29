@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import glob
 import json
+import re
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,7 @@ from pcbsense.app.scene import board_scene, signal_routes
 from pcbsense.checks import run_checks
 from pcbsense.config import Config, GroundGapConfig, parse_config
 from pcbsense.model import Board
-from pcbsense.nets import display_name
+from pcbsense.nets import display_name, is_ground, is_power, volts_from_name
 from pcbsense.parser import BoardError, parse_board
 from pcbsense.report.checklist import build_checklist
 from pcbsense.report.html_report import to_html
@@ -61,6 +62,8 @@ class Session:
                 asdict(section) for section in build_checklist(board, results, self.config)
             ],
             "nets": self._net_states(results),
+            "rails": self._rails(),
+            "too_close": whatif.too_close(self.board, self.change),
             "limits": {key: getattr(self.config.ground_gap, key) for key in LIMITS},
             "normal_limits": {key: getattr(GroundGapConfig(), key) for key in LIMITS},
             "clearance": max(
@@ -82,6 +85,11 @@ class Session:
     def _config(self, choices: dict[str, Any]) -> Config:
         limits = {k: float(v) for k, v in (choices.get("limits") or {}).items() if k in LIMITS}
         nets = self.base.nets
+        rails = {net: asdict(rail) for net, rail in self.base.power.rails.items()}
+        for net, rail in (choices.get("rails") or {}).items():
+            rails.pop(net, None)
+            if rail:
+                rails[net] = rail
         config = replace(
             self.base,
             nets=replace(
@@ -90,8 +98,31 @@ class Session:
                 ignore=[*nets.ignore, *(glob.escape(n) for n in choices.get("ignore") or [])],
             ),
             ground_gap=replace(self.base.ground_gap, **limits),
+            power=replace(self.base.power, rails=rails),
         )
         return parse_config(asdict(config))  # the same type checks as for a settings file
+
+    def _rails(self) -> list[dict]:
+        """Every net that joins two parts or more, with what the user said about it."""
+        parts: dict[str, list[str]] = {}
+        for pad in self.board.pads:
+            if pad.net and not is_ground(pad.net, self.config.nets):
+                known = parts.setdefault(pad.net, [])
+                if pad.footprint and pad.footprint not in known:
+                    known.append(pad.footprint)
+        value = {f.ref: f.value for f in self.board.footprints}
+        given = self.config.power.rails
+        rails = [
+            {
+                "name": net, "label": display_name(net),
+                "power": is_power(net, self.config.nets), "volts": volts_from_name(net),
+                "parts": [{"ref": ref, "value": value.get(ref, "")} for ref in refs],
+                "given": asdict(given[net]) if net in given else None,
+                "width": min((t.width for t in self.board.tracks if t.net == net), default=None),
+            }
+            for net, refs in parts.items() if len(refs) >= 2
+        ]
+        return sorted(rails, key=lambda r: (not r["power"], -len(r["parts"]), r["label"]))
 
     def _net_states(self, results: list) -> list[dict]:
         """Every routed signal, and whether it was checked. Fast ones first."""
@@ -119,6 +150,8 @@ def _change(data: dict[str, Any]) -> whatif.WhatIf:
     return whatif.WhatIf(
         frozenset((str(net), str(layer)) for net, layer in data.get("removed") or []),
         None if clearance is None else min(max(float(clearance), 0.05), 2.0),
+        tuple((str(net), min(max(float(mm), 0.05), 20.0))
+              for net, mm in (data.get("widths") or {}).items()),
     )
 
 
@@ -128,15 +161,25 @@ def to_toml(config: Config) -> str:
     lines = ["# Saved by PCBSense. Use it with: pcbsense check board.kicad_pcb --config THIS_FILE"]
     tables: list[str] = []
     for section, values in given.items():
-        changed = {k: v for k, v in values.items() if v != normal[section][k]}
-        plain = [f"{k} = {_toml(v)}" for k, v in changed.items() if not isinstance(v, dict)]
-        if plain:
-            tables += ["", f"[{section}]", *plain]
-        for key, table in changed.items():
-            if isinstance(table, dict):
-                tables += ["", f"[{section}.{key}]"]
-                tables += [f"{_toml(k)} = {_toml(v)}" for k, v in table.items()]
+        tables += _table(
+            [section], {k: v for k, v in values.items() if v != normal[section][k]}
+        )
     return "\n".join([*lines, *(tables or ["# Everything is at its normal value."])]) + "\n"
+
+
+def _table(path: list[str], values: dict[str, Any]) -> list[str]:
+    """A TOML section, followed by the sections inside it."""
+    plain = [f"{_key(k)} = {_toml(v)}" for k, v in values.items()
+             if v is not None and not isinstance(v, dict)]
+    lines = ["", f"[{'.'.join(map(_key, path))}]", *plain] if plain else []
+    for key, inner in values.items():
+        if isinstance(inner, dict):
+            lines += _table([*path, key], inner)
+    return lines
+
+
+def _key(name: str) -> str:
+    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else _toml(name)
 
 
 def _toml(value: Any) -> str:

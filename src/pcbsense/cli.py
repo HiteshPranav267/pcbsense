@@ -9,8 +9,10 @@ from pathlib import Path
 
 from pcbsense import __version__
 from pcbsense.checks import run_checks
+from pcbsense.checks.power_text import current, drop_range
 from pcbsense.config import Config, ConfigError, load_config
 from pcbsense.model import Board, CheckResult, Severity
+from pcbsense.nets import display_name
 from pcbsense.parser import BoardError, load_board
 from pcbsense.report.checklist import build_checklist, to_markdown
 from pcbsense.report.html_report import to_html
@@ -100,10 +102,17 @@ def _check(args: argparse.Namespace) -> int:
 def summary(board: Board, results: list[CheckResult]) -> str:
     lines = [board.path.name]
     lines += [f"  warning: {warning}" for warning in board.warnings]
+    number = 0
     for result in results:
         lines.append(f"  {result.name}: {result.status}. {result.summary}")
         lines += [f"    {note}" for note in result.notes]
-        for number, finding in enumerate(result.findings, 1):
+        for load in result.loads:
+            lines.append(
+                f"    {display_name(load.net)}, {load.source} to {load.part} at "
+                f"{current(load.amps)}: {drop_range(load.drop_low, load.drop_high)} lost"
+            )
+        for finding in result.findings:
+            number += 1
             place = finding.layer
             if finding.x is not None:
                 place += f" at ({finding.x:.1f}, {finding.y:.1f})"
@@ -114,7 +123,7 @@ def summary(board: Board, results: list[CheckResult]) -> str:
             lines.append(f"     {place}: {finding.measured}")
         if result.muted:
             lines.append(f"  {result.muted} muted finding(s) not shown")
-        if not result.findings and result.checked_nets:
+        if not result.findings and (result.checked_nets or result.loads):
             lines.append("  No findings.")
     return "\n".join(lines)
 

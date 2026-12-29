@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from pcbsense.checks.power_text import drop_range
 from pcbsense.config import Config
 from pcbsense.model import Board, CheckResult, CheckStatus, Severity
 from pcbsense.nets import display_name, is_ground, is_power
@@ -62,9 +63,18 @@ def build_checklist(board: Board, results: list[CheckResult], config: Config) ->
         for rail in shown
     ]
 
+    power.items += [
+        f"With the board at full load, measure from the {display_name(load.net)} pin of "
+        f"{load.source} to {load.part}, in millivolts. Expected: "
+        f"{drop_range(load.drop_low, load.drop_high)}. Measured: ______ mV."
+        for result in results for load in result.loads
+    ]
+
     signals = Section("Checks for this board's findings")
+    number = 0
     for result in results:
-        for number, finding in enumerate(result.findings, 1):
+        for finding in result.findings:
+            number += 1
             if finding.severity is Severity.INFO:
                 continue
             where = (
@@ -80,8 +90,8 @@ def build_checklist(board: Board, results: list[CheckResult], config: Config) ->
             )
     if not signals.items:
         signals.items.append(
-            "PCBSense found nothing to test here. It only looks for ground gaps, so still "
-            "test every function of the board."
+            "PCBSense found nothing to test here. It only looks for ground gaps and thin "
+            "supply tracks, so still test every function of the board."
         )
     return [before, power, signals]
 

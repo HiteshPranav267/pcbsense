@@ -25,5 +25,20 @@ plane_min_coverage = 0.3     # share of the board a layer must fill to count as 
 group_distance_mm = 3.0      # gaps this close together become one finding
 coplanar_distance_mm = 0.5   # ground this close beside the track lowers the severity
 
+[power]
+max_rise_c = 10.0            # a supply track may get this much warmer than the board
+high_rise_c = 40.0           # from here on it is high severity
+max_drop_percent = 3.0       # how much of the voltage may be lost on the way to a part
+copper_um = 35.0             # copper thickness, if the board's stackup does not say it
+short_neck_mm = 3.0          # ignore a thin piece this short. The copper around it cools it
+
+# Supply tracks are only checked if you say where the current comes from and where it goes.
+# In amps, and the most that each part takes. See also examples/demo-power.toml.
+# [power.rails."+3V3"]
+# source = "U3"              # the regulator or connector that supplies this net
+# loads = { U1 = 0.3, U2 = 0.05 }
+# volts = 3.3                # only needed if the net's name does not say it
+
 [rules]
-mute = []            # e.g. ["GND-POWER-REF"]. Rules: GND-GAP, GND-NONE, GND-POWER-REF
+mute = []            # e.g. ["GND-POWER-REF"]. Rules: GND-GAP, GND-NONE,
+                     # GND-POWER-REF, PWR-WIDTH, PWR-DROP

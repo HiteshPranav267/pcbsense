@@ -1,10 +1,11 @@
 """Checks. Each one takes a Board and a Config and returns a CheckResult."""
 
 from pcbsense.checks.ground_gap import check_ground_gaps
+from pcbsense.checks.power import check_power
 from pcbsense.config import Config
 from pcbsense.model import Board, CheckResult
 
-ALL_CHECKS = [check_ground_gaps]
+ALL_CHECKS = [check_ground_gaps, check_power]
 
 
 def run_checks(board: Board, config: Config) -> list[CheckResult]:

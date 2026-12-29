@@ -6,6 +6,7 @@ from collections import Counter
 from html import escape
 
 from pcbsense import __version__
+from pcbsense.checks.power_text import current, drop_range
 from pcbsense.config import Config
 from pcbsense.model import Board, CheckResult, CheckStatus, Finding
 from pcbsense.nets import display_name
@@ -69,14 +70,21 @@ def _key(*items: tuple[str, str]) -> str:
     )
 
 
+GAP_WORDS = {"PWR-WIDTH": "too thin", "PWR-DROP": "where most voltage is lost"}
+
+
 def _verdict(results: list[CheckResult]) -> str:
     findings = [f for r in results for f in r.findings]
     if all(r.status is CheckStatus.NOT_CHECKED for r in results):
         return "Nothing could be checked on this board. The reason is below."
     if not findings:
-        text = "No ground gaps found under the fast nets that were checked."
-        if any(r.status is CheckStatus.PARTIAL for r in results):
-            text += " The check was not complete, see below."
+        text = " ".join(
+            "No ground gaps found under the fast nets that were checked." if r.checked_nets
+            else "The supply tracks that were checked are wide enough."
+            for r in results if r.checked_nets or r.loads
+        ) or "Nothing was found."
+        if any(r.status is not CheckStatus.CHECKED for r in results):
+            text += " Not everything was checked, see below."
         return text
     counts = Counter(f.severity.value for f in findings)
     words = [f"{counts[s]} {s}" for s in ("high", "medium", "low") if counts[s]]
@@ -95,12 +103,15 @@ def _finding(number: int, finding: Finding, drawing: BoardDrawing) -> str:
     references = " and ".join(finding.reference_layers)
     figure = ""
     if zoom:
-        keys = [("ground", f"ground copper on {references}")]
+        power = finding.rule_id.startswith("PWR")
+        keys = []
+        if references or 'class="ground"' in zoom:
+            keys.append(("ground", f"ground copper on {references or finding.layer}"))
         if 'class="power"' in zoom:
             keys.append(("power", "power copper"))
-        keys += [("fast", "fast track"), ("pad", "other copper")]
+        keys += [("fast", nets if power else "fast track"), ("pad", "pads and other copper")]
         if finding.severity != "info":
-            keys.append(("gap", "no plane under it"))
+            keys.append(("gap", GAP_WORDS.get(finding.rule_id, "no plane under it")))
         figure = f"<figure>{zoom}<figcaption>{_key(*keys)}</figcaption></figure>"
     rows = [
         ("What", finding.what),
@@ -147,6 +158,26 @@ def _nets_table(result: CheckResult) -> str:
     )
 
 
+def _loads_table(result: CheckResult) -> str:
+    if not result.loads:
+        return ""
+    rows = ""
+    for load in result.loads:
+        share = ""
+        if load.volts:
+            low, high = (100 * drop / load.volts for drop in (load.drop_low, load.drop_high))
+            share = f"{low:.1f} to {high:.1f} % of {load.volts:g} V"
+        rows += (
+            f"<tr><td>{escape(display_name(load.net))}</td><td>{escape(load.source)}</td>"
+            f"<td>{escape(load.part)}</td><td>{current(load.amps)}</td>"
+            f"<td>{drop_range(load.drop_low, load.drop_high)}</td><td>{share}</td></tr>"
+        )
+    return (
+        '<div class="table"><table><tr><th>Net</th><th>From</th><th>To</th><th>Current</th>'
+        f"<th>Voltage lost</th><th>Share</th></tr>{rows}</table></div>"
+    )
+
+
 def to_html(board: Board, results: list[CheckResult], config: Config) -> str:
     findings = [f for result in results for f in result.findings]
     fast = {net.name for result in results for net in result.checked_nets}
@@ -160,7 +191,7 @@ def to_html(board: Board, results: list[CheckResult], config: Config) -> str:
         css = "" if result.status is CheckStatus.CHECKED and not notes else ' class="notice"'
         status += (
             f"<div{css}><p><strong>{escape(result.name)}: {result.status}.</strong> "
-            f"{escape(result.summary)}{muted}</p>{notes}</div>{_nets_table(result)}"
+            f"{escape(result.summary)}{muted}</p>{notes}</div>{_nets_table(result)}{_loads_table(result)}"
         )
     details = "".join(_finding(i, f, drawing) for i, f in enumerate(findings, 1))
     overview = drawing.overview(findings)
@@ -168,6 +199,8 @@ def to_html(board: Board, results: list[CheckResult], config: Config) -> str:
         keys = [("slow", "pads and tracks"), ("fast", "fast tracks")]
         if any(f.rule_id == "GND-GAP" for f in findings):
             keys.append(("gap", "no plane under it"))
+        if any(f.rule_id in GAP_WORDS for f in findings):
+            keys.append(("gap", "supply track with a problem"))
         overview = f"<figure>{overview}<figcaption>{_key(*keys)}</figcaption></figure>"
     findings_block = f"<h2>Findings</h2>{details}" if details else ""
     layers = len(board.copper_layers)
@@ -192,9 +225,10 @@ def to_html(board: Board, results: list[CheckResult], config: Config) -> str:
 or keep the tab open.</p>
 {_checklist(build_checklist(board, results, config))}
 <h2>What this report does not cover</h2>
-<p>PCBSense is an early warning, not a sign-off. It looks only for gaps in the plane under fast
-tracks. It does not check trace width, decoupling, heat, impedance, or whether the circuit works.
-Run KiCad's own DRC as well.</p>
+<p>PCBSense is an early warning, not a sign-off. It looks for gaps in the plane under fast
+tracks. If you give the currents, it also checks the width of supply tracks and the voltage lost
+in them. It does not check the loss on the ground side, the current in vias, decoupling, the heat
+of the parts, impedance, or whether the circuit works. Run KiCad's own DRC as well.</p>
 </main></body>
 </html>
 """

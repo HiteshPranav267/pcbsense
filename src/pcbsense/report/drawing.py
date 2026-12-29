@@ -104,11 +104,14 @@ class BoardDrawing:
         x1, y1, x2, y2 = shapely.LineString(finding.gap_paths[0]).bounds
         half = min(max(x2 - x1, y2 - y1) / 2 + ZOOM_MARGIN_MM, ZOOM_MAX_MM / 2)
         cx, cy = finding.x, finding.y
+        if not finding.reference_layers and max(x2 - x1, y2 - y1) < 2 * half * 1.4:
+            cx, cy = (x1 + x2) / 2, (y1 + y2) / 2  # a whole track, not one spot on it
         width, height = 2 * half * 1.5, 2 * half
         window = box(cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2)
         bounds = window.bounds
         nets = {finding.net, *finding.related_nets}
-        refs = finding.reference_layers
+        # A finding about the track itself has no plane. Then show what else is on its layer.
+        refs = finding.reference_layers or [finding.layer]
 
         def clip(shape: BaseGeometry) -> BaseGeometry:
             return shapely.clip_by_rect(shape, *bounds)
@@ -119,7 +122,8 @@ class BoardDrawing:
             parts.append(_area_path(clip(self._plane(layer, "power")).simplify(0.01), "power"))
         blockers = [
             line.buffer(track.width / 2, quad_segs=4) for track, line in self._lines
-            if track.layer in refs and not is_ground(track.net, self.config.nets)
+            if track.layer in refs and track.net not in nets
+            and not is_ground(track.net, self.config.nets)
             and line.intersects(window)
         ]
         if blockers:

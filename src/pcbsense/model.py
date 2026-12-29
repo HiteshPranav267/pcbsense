@@ -161,6 +161,19 @@ class CheckStatus(StrEnum):
     NOT_CHECKED = "not checked"
 
 
+@dataclass(frozen=True)
+class RailLoad:
+    """What the power check worked out for one part on one power net."""
+
+    net: str
+    source: str
+    part: str
+    amps: float
+    volts: float | None  # nominal, if it is known
+    drop_low: float  # volts lost on the way, cool board and full copper thickness
+    drop_high: float  # the same for a warm board and thinner copper
+
+
 @dataclass
 class CheckResult:
     """What one check did. A check that could not run says so instead of passing."""
@@ -172,3 +185,4 @@ class CheckResult:
     notes: list[str] = field(default_factory=list)
     muted: int = 0
     checked_nets: list = field(default_factory=list)  # nets.FastNet: name, confidence, reason
+    loads: list[RailLoad] = field(default_factory=list)

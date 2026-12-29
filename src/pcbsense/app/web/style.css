@@ -135,6 +135,10 @@ input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--mask
 .nets label, .ticks label { display: flex; gap: .7rem; padding: .45rem .2rem; cursor: pointer }
 .nets li + li { border-top: 1px solid var(--line) }
 .nets span { min-width: 0; overflow-wrap: anywhere }
+.amps label { align-items: center }
+.amps span { flex: 1 }
+input[type=number] { width: 5.5rem; font: 600 .95rem/1.2 Fira, "Segoe UI", sans-serif; color: var(--mask); padding: .4rem .5rem; min-height: 2.4rem; border: 2px solid var(--mask); text-align: right }
+details select { max-width: 13rem }
 .ticks :checked + span { color: var(--soft); text-decoration: line-through }
 footer { margin-top: auto; padding-top: 1rem; font-size: .88rem; color: var(--soft); display: grid; gap: .3rem }
 footer a { color: #1a5590; margin-right: 1rem }
