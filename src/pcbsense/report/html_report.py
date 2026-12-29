@@ -103,10 +103,11 @@ def _verdict(results: list[CheckResult]) -> str:
     return f"{total} finding{'s' if total != 1 else ''}: {', '.join(words)}."
 
 
-def _finding(number: int, finding: Finding, drawing: BoardDrawing) -> str:
+def _finding(number: int, finding: Finding, drawing: BoardDrawing, board: Board) -> str:
     place = finding.layer
     if finding.x is not None and finding.y is not None:
-        place += f", x {finding.x:.2f} mm, y {finding.y:.2f} mm"
+        x, y = board.shown(finding.x, finding.y)
+        place += f", x {x:.2f} mm, y {y:.2f} mm"
     nets = ", ".join(display_name(n) for n in (finding.net, *finding.related_nets))
     zoom = drawing.zoom(finding)
     references = " and ".join(finding.reference_layers)
@@ -209,7 +210,7 @@ def to_html(board: Board, results: list[CheckResult], config: Config) -> str:
             f"<div{css}><p><strong>{escape(result.name)}: {result.status}.</strong> "
             f"{escape(result.summary)}{muted}</p>{notes}</div>{_nets_table(result)}{_loads_table(result)}"
         )
-    details = "".join(_finding(i, f, drawing) for i, f in enumerate(findings, 1))
+    details = "".join(_finding(i, f, drawing, board) for i, f in enumerate(findings, 1))
     overview = drawing.overview(findings)
     if overview:
         keys = [("slow", "pads and tracks"), ("fast", "fast tracks")]
@@ -247,7 +248,8 @@ or keep the tab open.</p>
 tracks, and for supply pins without a capacitor close by. If you give the currents, it also checks
 the width of supply tracks and the voltage lost in them. It does not check the loss on the ground
 side, the current in vias, the way from a capacitor to ground, how much capacitance a chip needs,
-the heat of the parts, impedance, or whether the circuit works. Run KiCad's own DRC as well.</p>
+the heat of the parts, impedance, or whether the circuit works. Run the DRC of your board program
+as well.</p>
 </main></body>
 </html>
 """

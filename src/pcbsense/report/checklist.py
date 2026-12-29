@@ -77,10 +77,10 @@ def build_checklist(board: Board, results: list[CheckResult], config: Config) ->
             number += 1
             if finding.severity is Severity.INFO:
                 continue
-            where = (
-                f" near x {finding.x:.1f}, y {finding.y:.1f} mm on {finding.layer}"
-                if finding.x is not None and finding.y is not None else ""
-            )
+            where = ""
+            if finding.x is not None and finding.y is not None:
+                x, y = board.shown(finding.x, finding.y)
+                where = f" near x {x:.1f}, y {y:.1f} mm on {finding.layer}"
             signals.items.append(
                 f"Finding {number}, {display_name(finding.net)}{where}: {finding.bench_test}"
             )

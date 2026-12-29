@@ -109,7 +109,10 @@ def read_folder(folder: Path) -> Files:
     return found
 
 
-def _text(data: bytes) -> str:
+def text_of(data: bytes) -> str:
+    """The text in a file. Pictures and other binary files give an empty text."""
+    if b"\0" in data[:4000]:
+        return ""
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -125,7 +128,7 @@ def load_fabrication(name: str, files: Mapping[str, bytes],
     """
     files = unpack(files)
     chosen = dict(chosen or {})
-    texts = {n: _text(d) for n, d in files.items() if b"\0" not in d[:4000]}
+    texts = {n: text_of(d) for n, d in files.items()}
     job: dict[str, tuple[str, ...]] = {}
     facts: dict = {}
     points: list[ipc356.TestPoint] = []
@@ -863,6 +866,35 @@ def rename(board: Board, names: Mapping[str, Sequence[str]]) -> Board:
         warnings=[w for w in warnings if not w.startswith("These files do not say what the nets")],
         unnamed=board.unnamed - set(new),
     )
+
+
+def largest_unnamed(board: Board) -> tuple[str, str, float] | None:
+    """The numbered net with the most copper on one layer: its name, a place on it for the
+    settings file, and its area in mm². On most boards this is ground, but the user must say so.
+    """
+    best = None
+    for shape in board.copper_shapes:
+        if shape.net in board.unnamed:
+            polygon = (Polygon(shape.points, shape.holes) if shape.holes
+                       else polygon_from_ring(shape.points))
+            if best is None or polygon.area > best[2]:
+                best = (shape.net, shape.layer, polygon.area, polygon)
+    if best is None:
+        return None
+    net, layer, area, polygon = best
+    return net, place_on(polygon, layer), area
+
+
+def place_on(shape: BaseGeometry, layer: str) -> str:
+    """Words for a place well inside this copper, so that rounding does not miss it."""
+    part = max(polygon_parts(shape), key=lambda p: p.area)
+    for shrink in (1.0, 0.3, 0.1):
+        inner = part.buffer(-shrink)
+        if not inner.is_empty:
+            part = max(polygon_parts(inner), key=lambda p: p.area)
+            break
+    spot = part.representative_point()
+    return f"{layer} {spot.x:.2f} {0.0 - spot.y:.2f}"
 
 
 def parse_place(text: str) -> tuple[str, float, float]:

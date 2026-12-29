@@ -112,6 +112,9 @@ def _check_rail(
     source = copper.pads_of(rail.source)
     pins = {part: copper.pads_of(part) for part in rail.loads}
     missing = [part for part, nodes in [(rail.source, source), *pins.items()] if not nodes]
+    if missing and board.from_gerber and not any(pad.footprint for pad in board.pads):
+        raise _Skip("These Gerber files do not say which pad belongs to which part. Export them "
+                    "as Gerber X2, or add an IPC-D-356 netlist to the files.")
     if missing:
         raise _Skip(f"No pin of {text.join_names(missing)} is on this net.")
     # How a chip shares its current between its pins is not known. Equal parts is the fairest.

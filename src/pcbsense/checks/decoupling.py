@@ -33,6 +33,12 @@ from pcbsense.paths import CopperWays, Way
 
 CHECK_NAME = "Capacitors at supply pins"
 
+OPEN_THE_DESIGN = (
+    "Open the board itself to check this. KiCad is free and can import boards from several other "
+    "programs, such as Altium, Eagle and EasyEDA (File > Import Non-KiCad Board File). Save it as "
+    ".kicad_pcb and open that here."
+)
+
 # Connectors, batteries, switches and test points pass a supply on. They do not switch.
 _NOT_A_CHIP = re.compile(r"^(?:J|P|CN|CON|USB|TP|H|SW|S|BT|BAT|F|FB|L|R|C|D|LED|#)\d")
 _CHIP = re.compile(r"^(?:U|IC)\d")
@@ -97,6 +103,13 @@ def check_decoupling(board: Board, config: Config) -> CheckResult:
             by_net[net].append((chip, own, confidence))
             chips.add(chip.ref)
             count += len(own)
+    if board.from_gerber:
+        return CheckResult(
+            CHECK_NAME, CheckStatus.NOT_CHECKED,
+            "Gerber files show only copper. They do not say which part is a capacitor, or which "
+            "pin takes power.",
+            notes=[OPEN_THE_DESIGN],
+        )
     if not by_net:
         return CheckResult(
             CHECK_NAME, CheckStatus.NOT_CHECKED,

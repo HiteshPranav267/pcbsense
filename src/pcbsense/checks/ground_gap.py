@@ -66,6 +66,8 @@ class _Planes:
         self._ground: dict[str, BaseGeometry] = {}
         self._power: dict[str, BaseGeometry] = {}
         self._is_plane: dict[str, bool] = {}
+        self._unnamed_nets = board.unnamed
+        self._unnamed: dict[str, BaseGeometry] = {}
 
     def _ground_net(self, net: str) -> bool:
         return is_ground(net, self._config.nets)
@@ -84,6 +86,24 @@ class _Planes:
         if layer not in self._power:
             self._power[layer] = self.copper.fills(layer, self._power_net)
         return self._power[layer]
+
+    def unnamed(self, layer: str) -> BaseGeometry:
+        """Copper areas of Gerber files that nobody has given a name. They may be ground."""
+        if layer not in self._unnamed:
+            self._unnamed[layer] = (
+                self.copper.fills(layer, self._unnamed_nets.__contains__)
+                if self._unnamed_nets else Polygon()
+            )
+        return self._unnamed[layer]
+
+    def over_unnamed(self, layer: str, path: BaseGeometry) -> str | None:
+        """A layer on which most of this path runs over copper without a name."""
+        for other in self._layers if self._unnamed_nets else ():
+            if other != layer and (
+                path.intersection(self.unnamed(other)).length >= 0.5 * path.length
+            ):
+                return other
+        return None
 
     def is_plane(self, layer: str) -> bool:
         if layer not in self._is_plane:
@@ -116,6 +136,12 @@ def check_ground_gaps(board: Board, config: Config) -> CheckResult:
     routed = {t.net for t in board.tracks}
     fast = {name: net for name, net in fast.items() if name in routed}
     if not fast:
+        if board.unnamed:
+            return _not_checked(
+                "These Gerber files do not say what every net is called, and no fast net was "
+                "recognised.",
+                text.name_it(board, "fast", config),
+            )
         return _not_checked(
             "No fast nets were recognised, so there was nothing to check.",
             "List your fast nets in a settings file, for example: "
@@ -126,6 +152,11 @@ def check_ground_gaps(board: Board, config: Config) -> CheckResult:
         z for z in board.zones if is_ground(z.net, config.nets) and not z.is_teardrop
     ]
     ground_nets = [net for net in board.nets if is_ground(net, config.nets)]
+    if not ground_nets and board.unnamed:
+        return _not_checked(
+            "These Gerber files do not say which copper is ground.",
+            text.name_it(board, "ground", config),
+        )
     if not ground_nets:
         return _not_checked(
             "No ground net was recognised.",
@@ -144,11 +175,16 @@ def check_ground_gaps(board: Board, config: Config) -> CheckResult:
     no_reference: dict[str, list[tuple[FastNet, BaseGeometry]]] = defaultdict(list)
     over_power: dict[tuple[str, str], list[tuple[FastNet, LineString]]] = defaultdict(list)
     checked_length = 0.0
+    doubtful: list[str] = []  # layers with copper that has no name, one entry for each place
 
     for (net, layer), path in _fast_paths(board, fast).items():
         checked_length += path.length
         references = planes.references(layer, path)
         if not references:
+            unnamed = planes.over_unnamed(layer, path)
+            if unnamed:
+                doubtful.append(unnamed)
+                continue
             no_reference[layer].append((fast[net], path))
             continue
         path = _without_pad_escapes(path, board, net, layer, settings.pad_escape_mm)
@@ -162,9 +198,21 @@ def check_ground_gaps(board: Board, config: Config) -> CheckResult:
             uncovered = uncovered.difference(power)
         for line in lines_only(_merge(uncovered)):
             gap = _measure(line, fast[net], layer, references, planes, settings)
-            if gap is not None:
+            if gap is None:
+                continue
+            unnamed = planes.over_unnamed(layer, line)
+            if unnamed:
+                doubtful.append(unnamed)
+            else:
                 gaps.append(gap)
 
+    if doubtful:
+        result.status = CheckStatus.PARTIAL
+        result.notes.append(
+            f"{len(doubtful)} place(s) were not judged. The copper under them, on "
+            f"{', '.join(dict.fromkeys(doubtful))}, has no name, so it may or may not be ground. "
+            + text.name_it(board, "ground", config)
+        )
     gaps, unfilled = _drop_unfilled_areas(gaps, ground_zones)
     if unfilled:
         result.status = CheckStatus.PARTIAL
@@ -176,7 +224,8 @@ def check_ground_gaps(board: Board, config: Config) -> CheckResult:
         result.notes.append(
             "The board outline is not closed, so its size was estimated from the copper."
         )
-    stale = _stale_fill_layer(board, planes, config)
+    # Gerber files hold the finished copper. There is no fill that could be out of date.
+    stale = None if board.from_gerber else _stale_fill_layer(board, planes, config)
     if stale:
         result.status = CheckStatus.PARTIAL
         result.notes.append(

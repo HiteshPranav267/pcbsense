@@ -128,7 +128,7 @@ def width_why(n: Narrow) -> str:
 def width_fix(n: Narrow) -> str:
     return (
         f"Make this part at least {_round_up(n.needed)} wide, or use a copper zone. "
-        f"In KiCad, select the track, press E and change the width. Then run DRC, because a "
+        "In KiCad, select the track, press E and change the width. Then run DRC, because a "
         "wider track comes closer to its neighbours."
     )
 

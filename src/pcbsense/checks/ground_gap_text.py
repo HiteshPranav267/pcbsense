@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pcbsense.config import GroundGapConfig
+from pcbsense.config import Config, GroundGapConfig
 from pcbsense.model import Board
-from pcbsense.nets import display_name
+from pcbsense.nets import display_name, is_ground
+from pcbsense.parser.fabrication import largest_unnamed
 from pcbsense.physics.signals import knee_frequency_mhz
 
 
@@ -25,6 +26,30 @@ def name_list(names: list[str] | tuple[str, ...], most: int = 3) -> str:
     shown = ", ".join(display_name(name) for name in names[:most])
     extra = len(names) - most
     return f"{shown} and {extra} more" if extra > 0 else shown
+
+
+def name_it(board: Board, what: str, config: Config) -> str:
+    """How to give names to the copper of Gerber files, with a place that is on this board."""
+    largest = largest_unnamed(board)
+    place = largest[1] if largest else "B.Cu 12.5 30.1"
+    if what == "ground" or not any(is_ground(net, config.nets) for net in board.nets):
+        first = (
+            "Say which copper is ground. On the page of pcbsense open, tap it. In a settings "
+            f'file, give a place on it: [gerber.names] GND = ["{place}"].'
+        )
+        if largest:
+            first += (
+                f" That place is on the largest area, {largest[2]:.0f} mm² on {place.split()[0]}. "
+                "It is often ground, but look at your board to be sure."
+            )
+    else:
+        first = (
+            "Name the fast tracks in the same way as ground, for example "
+            '[gerber.names] USB_DP = ["F.Cu 10.5 20.25"].'
+        )
+    return first + (
+        " Or export again with names: choose Gerber X2, or add an IPC-D-356 netlist to the files."
+    )
 
 
 COPLANAR_NOTE = (

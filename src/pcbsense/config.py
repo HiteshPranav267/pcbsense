@@ -7,6 +7,7 @@ your configuration is worse than one that stops.
 from __future__ import annotations
 
 import math
+import re
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -128,6 +129,17 @@ class DecouplingConfig:
 
 
 @dataclass
+class GerberConfig:
+    """What Gerber files do not say. Only used for those."""
+
+    # Net name to places on its copper, e.g. GND = ["B.Cu 12.5 30.1"]: layer, X and Y in mm.
+    names: dict[str, list[str]] = field(default_factory=dict)
+
+    # File to layer, e.g. "PWR.art" = "In1.Cu". Also possible: outline, drill and skip.
+    layers: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
 class RulesConfig:
     mute: list[str] = field(default_factory=list)
 
@@ -138,6 +150,7 @@ class Config:
     ground_gap: GroundGapConfig = field(default_factory=GroundGapConfig)
     power: PowerConfig = field(default_factory=PowerConfig)
     decoupling: DecouplingConfig = field(default_factory=DecouplingConfig)
+    gerber: GerberConfig = field(default_factory=GerberConfig)
     rules: RulesConfig = field(default_factory=RulesConfig)
 
 
@@ -169,7 +182,7 @@ def load_config(path: str | Path | None) -> Config:
 def parse_config(data: dict[str, Any]) -> Config:
     sections = {
         "nets": NetConfig, "ground_gap": GroundGapConfig, "power": PowerConfig,
-        "decoupling": DecouplingConfig, "rules": RulesConfig,
+        "decoupling": DecouplingConfig, "gerber": GerberConfig, "rules": RulesConfig,
     }
     unknown = set(data) - set(sections)
     if unknown:
@@ -180,8 +193,24 @@ def parse_config(data: dict[str, Any]) -> Config:
     for key in ("max_rise_c", "copper_um"):
         if getattr(config.power, key) <= 0:
             raise ConfigError(f"[power] {key} must be above 0")
+    _check_gerber(config.gerber)
     config.power.rails = {net: _rail(net, rail) for net, rail in config.power.rails.items()}
     return config
+
+
+def _check_gerber(gerber: GerberConfig) -> None:
+    for name, places in gerber.names.items():
+        if not name or not isinstance(places, list) or not places or not all(
+            isinstance(place, str) for place in places
+        ):
+            raise ConfigError(f'[gerber.names] "{name}" needs places on its copper, '
+                              'e.g. ["B.Cu 12.5 30.1"]')
+    for file, layer in gerber.layers.items():
+        if not isinstance(layer, str) or not re.fullmatch(
+            r"F\.Cu|B\.Cu|In[1-9]\d?\.Cu|outline|drill|skip", layer
+        ):
+            raise ConfigError(f'[gerber.layers] "{file}" must be F.Cu, In1.Cu, In2.Cu ... B.Cu, '
+                              "outline, drill or skip")
 
 
 def _rail(net: str, data: Any) -> RailConfig:
@@ -217,6 +246,10 @@ def _section(cls: type, name: str, data: Any) -> Any:
         if key == "rails":  # tables in a table: they are checked one by one, in _rail
             if not isinstance(given, dict):
                 raise ConfigError("[power] rails must be a section for each power net")
+            continue
+        if cls is GerberConfig:
+            if not isinstance(given, dict):
+                raise ConfigError(f"[gerber] {key} must be a section")
             continue
         _check_type(f"[{name}] {key}", given, getattr(defaults, key))
     return cls(**data)
