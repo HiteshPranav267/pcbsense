@@ -159,7 +159,7 @@ The setup takes a few steps and has to be done only once. Go through this list f
 \addlinespace
 \tick & A web browser & Shows the report \\
 \addlinespace
-\tick & A board & A \code{.kicad_pcb} file saved by KiCad 6 to 10. For the first try, use the example that comes with PCBSense \\
+\tick & A board & A \code{.kicad_pcb} file saved by KiCad 6 to 10, or Gerber files from any other program (\go{ch:gerber}{Chapter}). For the first try, use the example that comes with PCBSense \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -291,7 +291,7 @@ Both start with a practice board that has two mistakes. A short tour at the top 
 \toprule
 \hd{No.} & \hd{Part} & \hd{What it does} \\
 \midrule
-\row{page}{1} & Open your board & Choose a \code{.kicad_pcb} file. You can also drop it anywhere on the page \\
+\row{page}{1} & Open your board & Choose a \code{.kicad_pcb} file, or a \code{.zip} with Gerber files. You can also drop it anywhere on the page \\
 \row{page}{2} & Tour & Five short steps. Words with a dotted line explain themselves when you click them \\
 \row{page}{3} & Result & How many problems there are \\
 \row{page}{4} & Tabs & The problems, the repairs, the fast nets, the currents, and a list for the first power-on \\
@@ -569,6 +569,83 @@ If the numbers do not fit at all, KiCad may be counting from another origin. In 
 
 \section{Repair and Check Again}
 Make the change, press B, save, and run the same command again. The old report is replaced. \go{sec:fixes}{Section} lists the usual repairs.
+
+% ================================================================
+\chapter{Gerber Files}
+\label{ch:gerber}
+
+Every layout program can write Gerber files. They are the files you send to the board maker, one for each layer, and a drill file for the holes. PCBSense reads them too. But Gerber files are only drawings of the copper, so it can check less.
+
+\section{Is There a Better File?}
+\begin{table}[H]
+\begin{tabular}{@{}L{6.0cm}L{2.2cm}L{2.6cm}L{2.2cm}@{}}
+\toprule
+\hd{What you have} & \hd{Ground gaps} & \hd{Supply tracks} & \hd{Capacitors} \\
+\midrule
+The board itself (\code{.kicad_pcb}) & Yes & Yes & Yes \\
+\addlinespace
+Gerber X2, or Gerber with an IPC-D-356 netlist & Yes & Yes, with your currents & No \\
+\addlinespace
+Plain Gerber & After you name the copper & No & No \\
+\bottomrule
+\end{tabular}
+\end{table}
+\notebox{Altium, Eagle or EasyEDA?}{KiCad is free and can open boards from these and some other programs. In the PCB Editor, use \emph{File > Import Non-KiCad Board File}, look the board over, press B, and save it as \code{.kicad_pcb}. Then all checks can run.}
+
+\section{Export the Files}
+\begin{table}[H]
+\begin{tabular}{@{}cL{12.8cm}@{}}
+\toprule
+\tick & Export all copper layers, the board outline and the drill files \\
+\addlinespace
+\tick & If your program offers \emph{X2}, switch it on. If it can write an \emph{IPC-D-356} netlist (often called \emph{test point report} or \emph{IPC netlist}), add that file \\
+\addlinespace
+\tick & Put everything into one folder or one \code{.zip}. Use one board only \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Open Them on the Page}
+Drop the folder or the \code{.zip} on the page. If the names of the nets are in the files, you are done, and everything works as with a KiCad board. If not, the page asks.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/page_gerber.png}
+\caption{The practice board as plain Gerber files. PCBSense shows the largest piece of copper and asks if it is ground.}
+\end{figure}
+
+\begin{table}[H]
+\begin{tabular}{@{}L{4.6cm}L{9.2cm}@{}}
+\toprule
+\hd{Question} & \hd{What to do} \\
+\midrule
+Which copper is ground? & Press \emph{Show it to me} and look. If it is ground, press \emph{Yes, it is ground}. If not, tap the right copper on the board and press \emph{This is ground} \\
+\addlinespace
+Which tracks are fast? & Tap a fast track and press \emph{It is fast, check it}. You can also give it its real name, such as \code{USB_D+} \\
+\addlinespace
+Which file is which layer? & This comes only if the names of the files do not tell. Choose a layer for each file. Inner copper 1 is the one next to the top \\
+\bottomrule
+\end{tabular}
+\end{table}
+\notebox{Be sure about ground.}{The largest piece is often ground, but on a board with four layers it can be the supply. If you name the wrong copper, the result is wrong too.}
+
+Repairs cannot be tried on Gerber files. Make the change in your own program and export again. If you started the page with \code{pcbsense open} and the name of the folder, it notices the new files and keeps your names.
+
+\section{Use the Command Line}
+Give the \code{.zip} or the folder instead of the board:
+\begin{cmd}
+uv run pcbsense check my_gerbers.zip --config pcbsense.toml --out report.html
+\end{cmd}
+Names and layers go into the settings file. A name comes with a place on its copper: the layer, x and y in mm, as your Gerber viewer shows them.
+\begin{cmd}
+[gerber.names]
+GND = ["B.Cu 30.0 -10.0"]
+"USB_D+" = ["F.Cu 4.0 -12.0"]
+
+[gerber.layers]                 # only if PCBSense asks
+"PWR.art" = "In2.Cu"
+\end{cmd}
+To try it, use \code{examples/demo-gerber.zip} with \code{examples/demo-gerber.toml}.
 
 % ================================================================
 \chapter{Understanding the Results}
@@ -911,6 +988,14 @@ To remove PCBSense, delete the folder.
 \emph{No fast nets were recognised} & List them in a settings file. See \go{sec:fast}{Section} \\
 \addlinespace
 \emph{No ground net was recognised} & Enter its name under \code{ground}. See \go{ch:settings}{Chapter} \\
+\addlinespace
+\emph{Only one Gerber file} & Give the whole folder or \code{.zip}, not one file from it \\
+\addlinespace
+\emph{There is no drill file} & Add it. Without the holes, PCBSense does not know how the layers are joined \\
+\addlinespace
+\emph{The holes do not fit the copper} & The drill file is from another board or an older export. Export all files again together \\
+\addlinespace
+\emph{The netlist does not fit the copper} & The same, for the IPC-D-356 file \\
 \bottomrule
 \end{longtable*}\addtocounter{table}{-1}
 
@@ -984,6 +1069,8 @@ PCBSense runs on your own computer. It does not upload your board, and it does n
 Version & 0.1.0 \\
 \addlinespace
 Board files & \code{.kicad_pcb} from KiCad 6 to 10. Tried with files saved by KiCad 8, 9 and 10 \\
+\addlinespace
+Gerber files & RS-274X and X2, Excellon drill files, IPC-D-356 netlists. Findings compared with the original board for 13 boards exported by KiCad 10. Files of more than a dozen other programs were opened \\
 \addlinespace
 Needs & Python 3.11 or newer, which uv installs if necessary \\
 \addlinespace

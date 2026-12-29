@@ -84,6 +84,12 @@ def interactive_page(page: Page) -> None:
     page.click("#problems [data-finding='3'] summary")
     page.wait_for_timeout(800)
     page.screenshot(path=FIGURES / "page_capacitor.png")
+    # Gerber files without names: the page asks which copper is ground.
+    page.set_input_files("#file", ROOT / "examples" / "demo-gerber.zip")
+    page.locator("#guide h2", has_text="Which copper is ground").wait_for()
+    page.click("#guide button:has-text('Show it to me')")
+    page.wait_for_timeout(800)
+    page.screenshot(path=FIGURES / "page_gerber.png")
     server.shutdown()
 
 

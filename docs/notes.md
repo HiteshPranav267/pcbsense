@@ -242,3 +242,68 @@ of the signal. Now a table gives, for every place of the signal, the place of th
 - The distance of the layers, unless the slider is on the left. Then the depths come from the board's stackup. Without
   one, the layers share the thickness of the board equally.
 - The speed of the current. A signal crosses this board in about a third of a nanosecond, and here it takes 2.6 seconds.
+
+## 11. Gerber files
+
+**What a Gerber file is.** Orders for a pen plotter from the 1960s, one file per layer: take pen 11, go there, stamp; take
+pen 10, draw a line to there. The format is still in use because it is simple. A small file, written by hand:
+
+```
+%FSLAX33Y33*%          numbers have 3 digits before and 3 after the point
+%MOMM*%                in mm
+%ADD10C,0.2*%          pen 10 is a circle of 0.2 mm
+%ADD11C,1*%            pen 11 is a circle of 1 mm
+D11*                   take pen 11
+X2000Y5000D03*         stamp at x = 2, y = 5: a pad
+X8000D03*              stamp at x = 8, y still 5: the other pad
+D10*                   take pen 10
+X2000Y5000D02*         go to the first pad with the pen up
+X8000D01*              draw to the second one: the track
+M02*                   the end
+```
+
+The holes are in a file of their own, written for a drilling machine.
+
+**What is lost.** A `.kicad_pcb` file says "track, 0.2 mm, net USB_D+". This file says "line". Nowhere does it say which
+net it is, what the pads belong to, or that the big area is ground. For the ground-gap check two things are needed: which
+copper is one net, and which net is ground.
+
+**Finding the nets, worked example.** Copper that touches is one net, and a plated hole joins the layers. Take the two pads
+and the track above, and a plane below with two holes at x = 2 and x = 8:
+
+1. The track touches pad 1 and pad 2. So these three are one group.
+2. The hole at x = 2 goes through pad 1 and through the plane. Now the plane belongs to the group too.
+3. The result is one net. Leave out the drill file and there are two, and that would be wrong. That is why PCBSense says so
+   when the drill file is missing.
+
+Comparing every shape with every other one is too slow: 30,000 shapes give 450 million pairs. An **R-tree** sorts
+the boxes around the shapes, so that only neighbours are compared exactly.
+
+**Where the names come from, best first.**
+
+1. **Gerber X2** (2014) adds them to the file: `%TO.N,USB_D+*%`.
+2. **IPC-D-356** is a list for the electrical test of the bare board: this pad, at this place, is on net GND. The name spreads from
+   the pads to all copper that is joined to them.
+3. **You.** Tap the copper and say what it is. In the settings a name is stored with a place, not with a number, because "Net 1"
+   can be another net after the next export.
+
+**Why it does not just take the largest area as ground.** It nearly always is. But on a four-layer board the supply plane
+is as large. If the tool picked that one, it would check against the wrong plane and could say "no problems". So it asks.
+
+**Is the reading right?** Gerber files are full of old habits, so the reader checks itself where it can:
+
+- Drill files often leave out the decimal point and do not say where it belongs. `X1000` can be 1 mm, 10 mm or 0.1 inch.
+  All usual readings are tried, and the one that puts the holes on the pads is taken. If none does, the holes are not
+  used, and a warning says so.
+- The holes or the netlist can have another zero point. Then every pair of a hole and a pad votes for a shift. The right shift gets
+  a vote from every hole, wrong ones only a few. In a row of equal pins, a shift by one pin gets nearly as many votes. Then nothing
+  is moved.
+- The order of the inner layers comes from the file names. If two different ways of counting are mixed (`GND2`, `LAYER_1`),
+  it asks.
+- Some programs draw supply planes as a negative: what is drawn is where there is *no* copper.
+
+**What went wrong first.** KiCad writes the angle of a pad into the netlist the other way round than its Gerber files show.
+Pads that were turned by 45 degrees stood across their own copper. Now the copper decides which way is right.
+
+**How it was checked.** The same board goes through both ways: once as `.kicad_pcb`, once exported to Gerber by KiCad. The findings
+have to be the same. That is a strong test, because both ways share only the check itself and not the reader.

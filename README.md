@@ -2,7 +2,7 @@
 
 ![The practice board in 3D with its two layers pulled apart. The red area is the loop between a signal and its return current, which has to go around a slot](docs/page.png)
 
-PCBSense reads a finished KiCad board and finds three kinds of mistakes: fast signals that cross a gap in
+PCBSense reads a finished KiCad board, or the Gerber files of a board from any other program, and finds three kinds of mistakes: fast signals that cross a gap in
 their ground plane, supply tracks that are too thin for their current, and chips without a capacitor close to
 their supply pins. It explains each one: what is
 wrong, why it matters, how to fix it, and how to test it on the bench.
@@ -21,7 +21,7 @@ board that has two mistakes and shows you how to find and repair them.
 1. Press **Send a signal** and watch its return current walk around the gap.
 2. Press **3D** to turn the board and pull its layers apart. The red area is the loop between the signal and its return current.
 3. Open **Try a repair**: take a track out of the ground copper, or change the clearance, before you touch KiCad.
-4. Press **Open your board**, or drop your own `.kicad_pcb` file on the page. The checker runs inside your browser,
+4. Press **Open your board**, or drop your own `.kicad_pcb` file or [Gerber files](#gerber-files) on the page. The checker runs inside your browser,
    so your board is not sent anywhere.
 5. Under **Fast nets**, tick your fast signals. The board is checked again at once.
 6. Under **Currents**, say where a supply comes from and how much each part takes. PCBSense works out the current
@@ -42,7 +42,7 @@ This opens the same page, only faster with large boards. With `uv run pcbsense o
 every time KiCad saves the board. On Windows you can drop a board file on `PCBSense.cmd`.
 
 For your own board, first refill zones in KiCad (press B) and save.
-KiCad 6 to 10 files are supported.
+KiCad 6 to 10 files are supported. No KiCad board? See [Gerber files](#gerber-files).
 
 | Command | What it does |
 |---|---|
@@ -53,6 +53,38 @@ KiCad 6 to 10 files are supported.
 | `... --checklist checklist.md` | A checklist for powering the board the first time |
 | `... --config pcbsense.toml` | Uses your settings |
 | `... --fail-on high` | Exits with code 1 if anything is that severe, for CI |
+
+In all of them, `board.kicad_pcb` can also be a `.zip` or a folder with Gerber files.
+
+## Gerber files
+
+Altium, Eagle, EasyEDA, OrCAD, Allegro and every other layout program can write Gerber files. They are what you send to
+the board maker. Drop the `.zip` or the folder on the page, with the drill files in it. To try it, use
+[examples/demo-gerber.zip](examples/demo-gerber.zip).
+
+Gerber files are drawings of the copper. How much can be checked depends on what else is in the files:
+
+| What you have | Ground gaps | Supply tracks | Capacitors |
+|---|---|---|---|
+| The board itself, as `.kicad_pcb` | yes | yes | yes |
+| Gerber **X2**, or any Gerber with an **IPC-D-356** netlist | yes | yes, once you enter the currents | no |
+| Plain Gerber | yes, after you tap the ground copper and the fast tracks | no | no |
+
+PCBSense never guesses which copper is ground. It shows you the largest piece, and you say yes or no. If the names of the
+files do not tell which layer is which, it asks that too. On the command line, both go into the settings file:
+
+```toml
+[gerber.names]
+GND = ["B.Cu 30.0 -10.0"]      # a place on the copper: layer, x, y
+
+[gerber.layers]
+"PWR.art" = "In2.Cu"
+```
+
+Try it: `uv run pcbsense check examples/demo-gerber.zip --config examples/demo-gerber.toml`
+
+**Better than Gerber, if you can:** KiCad is free and opens boards from Altium, Eagle, EasyEDA and others (in the PCB Editor:
+File > Import Non-KiCad Board File). Save that as `.kicad_pcb`, look it over, and all checks can run.
 
 ## The manual
 
@@ -132,6 +164,7 @@ Run on the 13 demo boards that ship with KiCad:
 | Ground gaps reported | 20 |
 | Copper really missing at that spot | 20 of 20, judged from drawings |
 | Of those, not worth acting on | 3 |
+| Same findings from Gerber X2 files of these boards | 13 of 13 boards |
 | Findings on the four most complex boards (Jetson Thor, CM5, RoyalBlue54L, Tiny Tapeout) | 0 |
 
 These boards were also used to tune the net-name rules, and nobody has measured them on a bench.
@@ -150,13 +183,16 @@ The capacitor check looked at 206 supply pins on 12 of the boards:
 | Of those, probably harmless | 7 |
 | Supply pins that passed | 179, all with a capacitor within 5.2 mm in a straight line |
 
-**Tested:** 382 automated tests, including 40 small boards whose answers were worked out by hand.
+**Tested:** 505 automated tests, including 40 small boards whose answers were worked out by hand. Gerber files from
+more than a dozen other programs were opened too, but nobody has checked by hand what was found on those.
 **Not proved:** nothing here is a formal proof. The return-path detour is a geometric estimate, not
 a field simulation. IPC-2221 is a fit to measurements of single tracks. A plane close by makes a track cooler than it says.
 
 ## Known limits
 
 - It checks ground gaps, supply tracks and capacitors. The heat of parts is planned, not done.
+- From Gerber files it cannot check capacitors, because they do not say what a part is. Copper areas that touch no pad and
+  are smaller than 50 mm² are taken for text. A very large set (14 layers) takes about 20 seconds to open.
 - The capacitor check does not know how many capacitors a chip needs or which values. It does not check the way from the
   capacitor to ground. Its measured way can be up to about 1.3 mm short, because copper inside pads and vias is not counted.
 - The supply check covers the way to the part. The loss on the way back through ground comes on top. The current in
@@ -178,6 +214,8 @@ a field simulation. IPC-2221 is a fit to measurements of single tracks. A plane 
 - "No findings" is only useful if you can show the tool really looked.
 - One limit, on how far the return current must detour, removed the false alarms from via and pin
   clearances better than any list of special cases.
+- Ask instead of guessing. The largest copper area of a Gerber set is usually ground, but on 2 of our 11 test boards the
+  supply plane is just as large. A tool that guesses there can be wrong without a warning.
 - Compare with a second method. The first version of the resistor network missed copper that only overlaps at its
   edges, and thin spokes in large zones. Merging the shapes in another way showed both within minutes.
 

@@ -27,6 +27,8 @@ This is the most useful thing you can do. Please include:
 - **Fewer false alarms beat more findings.** If data is missing, report "not checked". Don't guess.
 - **Test boards come from `tests/make_boards.py`.** Work out the right answer by hand first, write
   that in a comment, then run the code.
+- **Gerber test files** in `tests/gerber` are written by a real KiCad from those boards (`tests/export_gerber.sh`, needs
+  Docker). They must give the same findings.
 - **Formulas** go in `physics/`. Each needs its source and valid range in the docstring, and a test
   against a value worked out by hand.
 - **Wording** goes in `checks/ground_gap_text.py`. Write for a second-year student: short sentences,

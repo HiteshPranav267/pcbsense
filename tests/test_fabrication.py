@@ -93,6 +93,13 @@ def test_names_given_by_hand_give_the_same_findings(board_path):
     assert facts(gap_check(board)) == facts(gap_check(real))
 
 
+def test_the_example_can_be_used():
+    examples = GERBER.parents[1] / "examples"
+    config = load_config(examples / "demo-gerber.toml")
+    result = gap_check(load_board(examples / "demo-gerber.zip", config.gerber), config)
+    assert [f.title.split(" cross")[0] for f in result.findings] == ["USB_D-, USB_D+", "SPI_CLK"]
+
+
 # --------------------------------------------------------------------------- reading a set
 def test_what_is_in_a_small_board():
     board = open_files("b", small(drl=VIA.replace("C0.3", "C0.7")))  # too wide for a via

@@ -1,0 +1,10 @@
+# The names of the four nets that matter on examples/demo-gerber.zip. Use it like this:
+#   uv run pcbsense check examples/demo-gerber.zip --config examples/demo-gerber.toml
+#
+# The Gerber files show the copper but not what it is called. So each name comes with a place on
+# its copper: layer, X and Y in mm, as a Gerber viewer shows them (Y points up).
+[gerber.names]
+GND = ["B.Cu 30.0 -10.0"]
+"USB_D+" = ["F.Cu 4.0 -12.0"]
+"USB_D-" = ["F.Cu 4.0 -12.5"]
+SPI_CLK = ["F.Cu 7.0 -31.0"]

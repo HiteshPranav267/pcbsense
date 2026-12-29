@@ -149,6 +149,13 @@ def test_a_block_is_a_stamp_and_can_be_turned():
     assert [p.at for p in pads] == [pytest.approx((2, 0)), pytest.approx((10, -2))]
 
 
+def test_a_block_that_rubs_out():
+    """Stamped with clear polarity, everything in the block changes over (specification 4.11)."""
+    block = "%ADD10C,1*%%ABD20*%D10*X0Y0D03*%LPC*%X2000Y0D03*%LPD*%%AB*%"
+    pads = draw(block + "D20*X0Y0D03*%LPC*%X0Y5000D03*")
+    assert [p.dark for p in pads] == [True, False, False, True]
+
+
 def test_a_mirrored_and_scaled_pad():
     [pad] = draw("%AMR*21,1,1,1,2,0,0*%%ADD10R*%D10*%LMX*%%LS2*%X0Y0D03*")
     assert pad.shape().centroid.coords[0] == pytest.approx((-4, 0))

@@ -26,8 +26,13 @@ schematic. Without them it says "not checked". 21 findings on the 13 boards, see
 **3D view (29 December 2026).** `app/web/solid.js` draws the board with WebGL 2 and no library, `camera.js` has the maths
 (tested with Node). Layers can be pulled apart, and the return current is shown on its own layer. Part heights are sketched.
 
+**Gerber input (29 December 2026).** A zip or folder with Gerber, drill and IPC-D-356 files becomes the same `Board`
+(`parser/fabrication.py`). The files hold no parts, so there is no capacitor check. Copper without a name is never taken
+for ground: the page or `[gerber.names]` asks. 13 KiCad demo boards give the same ground gaps both ways, see
+`docs/validation.md`.
+
 Next, one at a time, each after Hitesh's go-ahead: part limits entered by the user, heat
-estimate, Gerber input. Independent boards for validation are still missing.
+estimate. Independent boards for validation are still missing.
 
 The parser is our own: kiutils 1.4.8 and kicadfiles 1.0.5 both crash on KiCad 10 files.
 
@@ -49,7 +54,7 @@ They contain known errors (see "Errors in the reports").
 4. Export a board bring-up checklist based on the findings.
 
 **Version 2:** trace width / IR drop, decoupling distance.
-**Version 3:** thermal estimate, Gerber input, KiCad plugin.
+**Version 3:** thermal estimate, Gerber input (done), KiCad plugin.
 
 **Not now:** accounts, cloud upload, payments, component database, failure-learning,
 fab referrals, automatic layout edits. Do not add these or scaffold for them.
@@ -82,7 +87,7 @@ Suggested layout:
 ```
 src/pcbsense/
   model.py       Board, Net, Track, Via, Zone, Footprint, Stackup, Finding
-  parser/        .kicad_pcb -> model
+  parser/        .kicad_pcb or Gerber files -> model
   physics/       pure formulas, no board knowledge
   checks/        one file per check: Board + Config -> list[Finding]
   report/        HTML, JSON, checklist

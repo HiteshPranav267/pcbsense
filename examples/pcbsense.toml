@@ -14,6 +14,14 @@ guess_fast_from_names = true
 [nets.rise_time_ns]
 # "USB_D*" = 0.5
 
+# Only for Gerber files without names. A place on the copper: layer, X and Y as in a Gerber viewer.
+[gerber.names]
+# GND = ["B.Cu 30.0 -10.0"]
+
+# Only if PCBSense asks which file is which layer.
+[gerber.layers]
+# "PWR.art" = "In2.Cu"       # F.Cu, In1.Cu, In2.Cu ... B.Cu, outline, drill or skip
+
 [ground_gap]
 min_gap_mm = 0.2             # ignore shorter gaps
 min_detour_mm = 3.0          # ignore holes the return current gets around in less than this
