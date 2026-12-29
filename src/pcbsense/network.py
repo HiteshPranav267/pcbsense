@@ -111,7 +111,7 @@ class NetCopper:
             shape = pad_shape(pad.at, pad.size, pad.shape, pad.angle)
             for layer in pad.layers:
                 self._contacts[layer].append((shape, node))
-        depth = _depths(self.board)
+        depth = layer_depths(self.board)
         for via in self.board.vias:
             if via.net != self.net or via.size <= 0:
                 continue
@@ -449,7 +449,7 @@ def _inside(line: LineString, shape: BaseGeometry) -> list[tuple[float, float]]:
     return result
 
 
-def _depths(board: Board) -> dict[str, float]:
+def layer_depths(board: Board) -> dict[str, float]:
     """How deep each copper layer lies, in mm. Without a stackup the layers share the board."""
     depth, at = {}, 0.0
     for layer in board.stackup:

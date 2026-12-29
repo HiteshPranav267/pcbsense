@@ -37,6 +37,7 @@ from pcbsense.parser.sexpr import (
 
 OLDEST_SUPPORTED = 20211014  # KiCad 6.0
 NEWEST_TESTED = 20260206  # KiCad 10.0
+FAB_LAYERS = ("F.Fab", "B.Fab")  # drawings of the parts themselves
 
 
 class BoardError(Exception):
@@ -298,6 +299,7 @@ def _footprint(node: Node, nets: _Nets, copper: list[str]) -> Footprint:
     origin = _xy(at)
     angle = float(at[3]) if at and len(at) > 3 else 0.0
     ref = _property(node, "Reference")
+    pads = tuple(_pad(pad, nets, copper, origin, angle, ref) for pad in children(node, "pad"))
     return Footprint(
         ref=ref,
         value=_property(node, "Value"),
@@ -305,8 +307,37 @@ def _footprint(node: Node, nets: _Nets, copper: list[str]) -> Footprint:
         at=origin,
         angle=angle,
         layer=value(node, "layer", "") or "",
-        pads=tuple(_pad(pad, nets, copper, origin, angle, ref) for pad in children(node, "pad")),
+        pads=pads,
         fitted="dnp" not in (child(node, "attr") or []),
+        body=_body(node, origin, angle),
+    )
+
+
+def _body(node: Node, origin: Point, angle: float) -> tuple[Point, ...]:
+    """The box around the part's drawing on the Fab layer, or around its pads if it has none."""
+    points = [
+        point for item in node
+        if type(item) is list and item and str(item[0]).startswith("fp_")
+        and item[0] not in ("fp_text", "fp_text_box") and value(item, "layer") in FAB_LAYERS
+        for point in _shape_points(item)
+    ]
+    if len(points) < 2:
+        for pad in children(node, "pad"):
+            (x, y), (w, h) = _xy(child(pad, "at")), _xy(child(pad, "size"))
+            # The angle in the file is that of the pad on the board, so take off the part's own.
+            at = child(pad, "at")
+            turned = (float(at[3]) if len(at) > 3 and type(at[3]) is not list else 0.0) - angle
+            points += [
+                (x + dx, y + dy) for dx, dy in (
+                    rotate(sx * w / 2, sy * h / 2, turned) for sx in (-1, 1) for sy in (-1, 1)
+                )
+            ]
+    if not points:
+        return ()
+    xs, ys = [x for x, _ in points], [y for _, y in points]
+    corners = [(min(xs), min(ys)), (max(xs), min(ys)), (max(xs), max(ys)), (min(xs), max(ys))]
+    return tuple(
+        (origin[0] + dx, origin[1] + dy) for dx, dy in (rotate(x, y, angle) for x, y in corners)
     )
 
 

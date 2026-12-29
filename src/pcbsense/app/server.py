@@ -26,7 +26,7 @@ KINDS = {
     ".kicad_pcb": "text/plain; charset=utf-8",
 }
 PAGES = (
-    "index.html", "app.js", "backend.js", "board.js", "style.css",
+    "index.html", "app.js", "backend.js", "board.js", "camera.js", "solid.js", "style.css",
     "demo.kicad_pcb", "demo-fixed.kicad_pcb", "demo-power.kicad_pcb",
     "fonts/fira-Regular.woff2", "fonts/fira-SemiBold.woff2", "fonts/fira-ExtraBold.woff2",
 )

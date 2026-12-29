@@ -1,8 +1,8 @@
 // Draws the board, and lets you move it, zoom it and pick a track.
 const NS = "http://www.w3.org/2000/svg"
-const calm = matchMedia("(prefers-reduced-motion: reduce)")
+export const calm = matchMedia("(prefers-reduced-motion: reduce)")
 
-const make = (tag, attributes, parent) => {
+export const make = (tag, attributes, parent) => {
   const node = document.createElementNS(NS, tag)
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value)
   parent?.append(node)
@@ -20,6 +20,47 @@ function distance(px, py, ax, ay, bx, by) {
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)))
   return Math.hypot(px - ax - t * dx, py - ay - t * dy)
 }
+
+// The track of this layer that is closest to a point, if one is within reach.
+export function nearestTrack(layer, nets, x, y, reach) {
+  let best = null
+  for (const t of layer.tracks) {
+    if (nets[t[0]].kind === "ground") continue
+    for (let i = 2; i + 3 < t.length; i += 2) {
+      const d = Math.max(0, distance(x, y, t[i], t[i + 1], t[i + 2], t[i + 3]) - t[1] / 2)
+      if (d < reach) { reach = d || 1e-9; best = { net: nets[t[0]].name, distance: d } }
+    }
+  }
+  return best
+}
+
+// Tracks on the planes that lie close to a gap or to the way around it.
+export function blockers(scene, finding) {
+  const near = new Map()
+  const points = [...finding.gap_paths, ...finding.return_paths].flat()
+  for (const layer of scene.layers) {
+    if (!finding.reference_layers.includes(layer.name)) continue
+    for (const t of layer.tracks) {
+      const net = scene.nets[t[0]]
+      if (net.kind === "ground") continue
+      let d = Infinity
+      for (const [x, y] of points) for (let i = 2; i + 3 < t.length; i += 2) d = Math.min(d, distance(x, y, t[i], t[i + 1], t[i + 2], t[i + 3]))
+      const key = JSON.stringify([net.name, layer.name])
+      if (d < 1.5 && d < (near.get(key) ?? Infinity)) near.set(key, d)
+    }
+  }
+  return [...near].sort((a, b) => a[1] - b[1]).slice(0, 6).map(([key]) => JSON.parse(key))
+}
+
+// The dot for the signal, and three little feet for its return current.
+export const signalSpark = (parent) => make("circle", { class: "spark", r: 1 }, parent)
+export const walkers = (parent) => [0, 1, 2].map(() => {
+  const g = make("g", { class: "walker" }, parent)
+  make("path", { class: "legs", d: "M-3 6v6M3 6v6" }, g)
+  make("circle", { r: 8 }, g)
+  make("path", { class: "eyes", d: "M-3 -1.5v.01M3 -1.5v.01" }, g)
+  return g
+})
 
 export class BoardView {
   constructor(svg, { onPick, onFinding }) {
@@ -200,17 +241,14 @@ export class BoardView {
   }
 
   #nearest(x, y, reach) {
+    const { scene } = this.data
     let best = null, least = reach
-    for (const layer of this.data.scene.layers) {
+    for (const layer of scene.layers) {
       if (layer.name !== this.layer && !this.below.includes(layer.name)) continue
-      const penalty = layer.name === this.layer ? 0 : reach * 0.15 // the upper track wins a tie
-      for (const t of layer.tracks) {
-        if (this.data.scene.nets[t[0]].kind === "ground") continue
-        for (let i = 2; i + 3 < t.length; i += 2) {
-          const d = Math.max(0, distance(x, y, t[i], t[i + 1], t[i + 2], t[i + 3]) - t[1] / 2) + penalty
-          if (d < least) { least = d; best = { net: this.data.scene.nets[t[0]].name, layer: layer.name } }
-        }
-      }
+      const hit = nearestTrack(layer, scene.nets, x, y, reach)
+      if (!hit) continue
+      const d = hit.distance + (layer.name === this.layer ? 0 : reach * 0.15) // the upper track wins a tie
+      if (d < least) { least = d; best = { net: hit.net, layer: layer.name } }
     }
     return best
   }
@@ -221,24 +259,6 @@ export class BoardView {
     const layer = this.data.scene.layers.find((l) => l.name === layerName)
     const d = layer.tracks.filter((t) => this.data.scene.nets[t[0]].name === net).map((t) => line(t, 2)).join("")
     if (d) make("path", { d }, this.picked)
-  }
-
-  // Tracks on the planes that lie close to a gap or to the way around it.
-  blockers(finding) {
-    const near = new Map()
-    const points = [...finding.gap_paths, ...finding.return_paths].flat()
-    for (const layer of this.data.scene.layers) {
-      if (!finding.reference_layers.includes(layer.name)) continue
-      for (const t of layer.tracks) {
-        const net = this.data.scene.nets[t[0]]
-        if (net.kind === "ground") continue
-        let d = Infinity
-        for (const [x, y] of points) for (let i = 2; i + 3 < t.length; i += 2) d = Math.min(d, distance(x, y, t[i], t[i + 1], t[i + 2], t[i + 3]))
-        const key = JSON.stringify([net.name, layer.name])
-        if (d < 1.5 && d < (near.get(key) ?? Infinity)) near.set(key, d)
-      }
-    }
-    return [...near].sort((a, b) => a[1] - b[1]).slice(0, 6).map(([key]) => JSON.parse(key))
   }
 
   // ---- the signal goes out, its return current comes back
@@ -256,14 +276,7 @@ export class BoardView {
     const back = make("path", { class: "way-back", d: line(route.return) }, this.moving)
     const outLength = out.getTotalLength(), backLength = back.getTotalLength()
     if (calm.matches) return true
-    const spark = make("circle", { class: "spark", r: 1 }, this.moving)
-    const walkers = [0, 1, 2].map(() => {
-      const g = make("g", { class: "walker" }, this.moving)
-      make("path", { class: "legs", d: "M-3 6v6M3 6v6" }, g)
-      make("circle", { r: 8 }, g)
-      make("path", { class: "eyes", d: "M-3 -1.5v.01M3 -1.5v.01" }, g)
-      return g
-    })
+    const spark = signalSpark(this.moving), feet = walkers(this.moving)
     const speed = outLength / 2600 // mm per ms
     const start = performance.now()
     return new Promise((done) => {
@@ -276,7 +289,7 @@ export class BoardView {
         // The return current flows the other way, close under the signal.
         const total = backLength + 60 * s, far = Math.min(gone * 0.9, total)
         back.style.strokeDasharray = `0 ${Math.max(0, backLength - far)} ${backLength}`
-        walkers.forEach((walker, i) => {
+        feet.forEach((walker, i) => {
           const along = far - i * 26 * s
           const q = back.getPointAtLength(Math.max(0, backLength - Math.max(0, along)))
           const hop = Math.abs(Math.sin(now / 90 + i)) * 3

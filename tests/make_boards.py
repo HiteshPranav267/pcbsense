@@ -31,6 +31,7 @@ class BoardWriter:
     def __init__(self, layers: Sequence[str] = ("F.Cu", "B.Cu"), named_nets: bool = True) -> None:
         self.layers, self.named = layers, named_nets
         self.nets: list[str] = []
+        self.stackup = ""
         self.items: list[str] = []
 
     def _id(self) -> str:
@@ -81,26 +82,32 @@ class BoardWriter:
 
     def part(self, ref: str, value: str, at: XY, pads: Sequence[tuple],
              pins: dict[str, tuple[str, str]] | None = None, layer: str = "F",
-             fitted: bool = True) -> None:
+             fitted: bool = True, body: tuple | None = None, angle: float = 0) -> None:
         """A surface-mount part. Each pad is (x, y, width, height, net), relative to `at`.
 
-        `pins` gives the pin's name and kind for a net, as a schematic would.
+        `pins` gives the pin's name and kind for a net, as a schematic would. `body` is the
+        box drawn on the Fab layer: left, top, right, bottom.
         """
         def symbol(net: str) -> str:
             name, kind = (pins or {}).get(net, ("", ""))
             return f' (pinfunction "{name}")' * bool(name) + f' (pintype "{kind}")' * bool(kind)
 
+        turn = f" {angle}" if angle else ""
         lines = "\n    ".join(
-            f'(pad "{i}" smd rect (at {x} {y}) (size {w} {h}) '
+            f'(pad "{i}" smd rect (at {x} {y}{turn}) (size {w} {h}) '
             f'(layers "{layer}.Cu" "{layer}.Mask")'
             + (f" {self._net(net, pad=True)}{symbol(net)})" if net else ")")
             for i, (x, y, w, h, net) in enumerate(pads, 1)
         )
         self.items.append(
-            f'(footprint "Demo:{value}" (layer "{layer}.Cu") {self._id()} (at {at[0]} {at[1]})\n'
+            f'(footprint "Demo:{value}" (layer "{layer}.Cu") {self._id()} '
+            f'(at {at[0]} {at[1]}{turn})\n'
             f'    (property "Reference" "{ref}" (at 0 -2 0) (layer "F.SilkS"))\n'
             f'    (property "Value" "{value}" (at 0 2 0) (layer "F.Fab"))\n'
-            + ("" if fitted else "    (attr smd dnp)\n") + f"    {lines}\n  )"
+            + ("" if fitted else "    (attr smd dnp)\n")
+            + (f'    (fp_rect (start {body[0]} {body[1]}) (end {body[2]} '
+               f'{body[3]}) (layer "{layer}.Fab"))\n' if body else "")
+            + f"    {lines}\n  )"
         )
 
     def zone(self, net: str, layer: str, copper: Polygon | None, outline: Polygon = PLANE) -> None:
@@ -131,6 +138,7 @@ class BoardWriter:
             '  (general (thickness 1.6))\n  (paper "A4")\n'
             f'  (layers {layers} (5 "F.SilkS" user) (1 "F.Mask" user) (3 "B.Mask" user) '
             '(25 "Edge.Cuts" user) (35 "F.Fab" user))\n'
+            f"{self.stackup}"
             f"  {nets}(gr_rect (start 0 0) (end 60 40) (stroke (width 0.1) (type solid)) "
             '(fill no) (layer "Edge.Cuts") (uuid "11111111-1111-4111-8111-111111111111"))\n  '
             + "\n  ".join(self.items) + "\n)\n"
@@ -239,6 +247,7 @@ def make_all() -> None:
 
     make_rails()
     make_capacitors()
+    make_solid()
     make_demo()
     make_demo("demo-fixed", fixed=True)
     make_demo_power()
@@ -320,6 +329,28 @@ def make_rails() -> None:
     board.track(RAIL, (10, 20), (29, 20))
     board.track(RAIL, (31, 20), (50, 20))
     board.save("rail_broken")
+
+
+def make_solid() -> None:
+    """For the 3D view: four layers with known depths, a turned part and one on the back."""
+    board = BoardWriter(layers=("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"))
+    copper, thin, core = "(thickness 0.035)", "(thickness 0.1)", "(thickness 1.2)"
+    board.stackup = (
+        f'  (setup (stackup (layer "F.Mask" (type "mask") (thickness 0.01))\n'
+        f'    (layer "F.Cu" (type "copper") {copper}) (layer "d1" (type "prepreg") {thin})\n'
+        f'    (layer "In1.Cu" (type "copper") {copper}) (layer "d2" (type "core") {core})\n'
+        f'    (layer "In2.Cu" (type "copper") {copper}) (layer "d3" (type "prepreg") {thin})\n'
+        f'    (layer "B.Cu" (type "copper") {copper})))\n'
+    )
+    board.track(USB, *MAIN)
+    board.via(USB, (50, 20))
+    board.header("J1", (5, 5), ["GND", USB])
+    two = [(-2, 0, 1, 1, USB), (2, 0, 1, 1, "GND")]
+    board.part("U1", "Chip", (20, 10), two, body=(-2, -1, 2, 1), angle=90)
+    board.part("U2", "Chip", (40, 10), two, layer="B")
+    board.part("U3", "Chip", (40, 30), two, fitted=False)
+    board.zone("GND", "In1.Cu", PLANE - Point(50, 20).buffer(0.9))
+    board.save("solid_stack")
 
 
 CHIP = {"+3V3": ("VDD", "power_in"), "GND": ("VSS", "power_in")}
@@ -432,23 +463,33 @@ def make_demo_power() -> None:
     board.header("J2", (54, 8), ["+5V", "/LED_DATA", "GND"])
     board.part("U1", "3V3_Regulator", (9, 30), [
         (-3, -2, 1.4, 1.2, "+5V"), (3, -2, 1.4, 1.2, "+3V3"), (-1, 2, 1.4, 1.2, "GND"),
-    ], REGULATOR)
+    ], REGULATOR, body=(-2.4, -3, 2.4, 1.6))
     two = (0, 0, 0.9, 0.9)
     # C1's ground pad is 1.9 mm away, so that the +5V track beside it can be made wider.
-    board.part("C1", "10u", (3, 23), [(*two, "+5V"), (1.9, 0, 0.9, 0.9, "GND")])
+    board.part("C1", "10u", (3, 23), [(*two, "+5V"), (1.9, 0, 0.9, 0.9, "GND")],
+               body=between(1.9, 0))
     board.track("GND", (4.9, 23), (4.9, 21.4))
     board.via("GND", (4.9, 21.4))
-    board.part("C2", "100n", (12, 31), [(*two, "+3V3"), (1.6, 0, 0.9, 0.9, "GND")])
+    board.part("C2", "100n", (12, 31), [(*two, "+3V3"), (1.6, 0, 0.9, 0.9, "GND")],
+               body=between(1.6, 0))
     board.track("GND", (13.6, 31), (15.2, 31))
     board.via("GND", (15.2, 31))
     board.part("U2", "Radio_module", (47.9, 20), [
         (-5.5, -4, 1.2, 0.8, "/LED_DATA"), (-5.5, 0, 1.2, 0.8, "/SD_CLK"),
         (5.5, 0, 1.2, 0.8, "+3V3"), (5.5, 4, 1.2, 0.8, "GND"),
-    ], CHIP)
+    ], CHIP, body=(-5, -5.2, 5, 5.2))
     board.part("U3", "SD_card", (30, 25), [(0, -0.6, 0.8, 1.2, "/SD_CLK")])
     holes = [Point(54, 8).buffer(1.35), Point(6, 8).buffer(1.35), Point(54, 10.54).buffer(1.35)]
     board.zone("GND", "B.Cu", PLANE - unary_union(holes))
     board.save("demo-power")
+
+
+def between(x: float, y: float) -> tuple[float, float, float, float]:
+    """The body of a small part whose pads are at (0, 0) and (x, y): 0.8 mm wide, between them."""
+    across, along = (0.4 if y else 0), (0.4 if x else 0)
+    xs, ys = sorted((0.1 * x, 0.9 * x)), sorted((0.1 * y, 0.9 * y))
+    return tuple(round(v, 3) for v in (
+        xs[0] - across, ys[0] - along, xs[1] + across, ys[1] + along))
 
 
 REGULATOR = {
@@ -504,21 +545,21 @@ def make_demo(name: str = "demo", fixed: bool = False) -> None:
     board.part("J2", "USB", (4, 12), [
         (0, -1, 1.6, 0.5, "/VBUS"), (0, 0, 1.6, 0.3, "/USB_D+"), (0, 0.5, 1.6, 0.3, "/USB_D-"),
         (0, 1.5, 1.6, 0.6, "GND"),
-    ])
+    ], body=(-4, -2.4, -0.4, 2.9))
     left = {0: "/MCO_CLK", 1: "/LED_EN", 8: "/USB_D+", 9: "/USB_D-", 14: "+3V3", 16: "GND"}
     board.part("U1", "MCU", (54.5, 16), [
         *[(-2.5, -4 + 0.5 * i, 1.2, 0.28, left.get(i, "")) for i in range(17)],
         *[(2.5, 4 - 0.5 * i, 1.2, 0.28, "") for i in range(17)],
-    ], CHIP)
+    ], CHIP, body=(-2.2, -4.4, 2.2, 4.4))
     board.part("U2", "Flash", (55.8, 28.635), [
         *[(-1.8, -1.905 + 1.27 * i, 1.4, 0.6, n)
           for i, n in enumerate(["", "/SPI_CLK", "", "GND"])],
         *[(1.8, 1.905 - 1.27 * i, 1.4, 0.6, n) for i, n in enumerate(["", "", "", "+3V3"])],
-    ], CHIP)
+    ], CHIP, body=(-1.4, -2.45, 1.4, 2.45))
     board.part("U3", "3V3_Regulator", (10, 21), [
         (-2, -2, 1.8, 1, "/VBUS"), (-2, 0, 1.8, 1, "+3V3"), (-2, 2, 1.8, 1, "GND"),
         (3, 0, 1.8, 3.4, "+3V3"),
-    ], REGULATOR)
+    ], REGULATOR, body=(-1.4, -3.2, 2.4, 3.2))
     board.track("+3V3", (8, 21), (13, 21), width=0.4)
     board.part("TP1", "Clock_out", (8, 5), [(0, 0, 1.5, 1.5, "/MCO_CLK")])
     board.part("J3", "SPI", (7, 31), [(0, 0, 1.6, 0.8, "/SPI_CLK")])
@@ -532,7 +573,8 @@ def make_demo(name: str = "demo", fixed: bool = False) -> None:
         ("C2", "100n", (55.5, 23), (0, 1.6), ("+3V3", "GND")),
         ("C3", "10u", (4.5, 19), (0, 1.6), ("/VBUS", "GND")),
     ]:
-        board.part(ref, value, at, [(*two, nets[0]), (*shift, *two[2:], nets[1])])
+        board.part(ref, value, at, [(*two, nets[0]), (*shift, *two[2:], nets[1])],
+                   body=between(*shift))
 
     pins = [(18, 24.65 + 2.54 * i) for i in range(5)]
     board.header("J1", pins[0], [f"/IO{i}" for i in range(5)])

@@ -1,5 +1,6 @@
 import { call, local, readyMade, watched } from "./backend.js"
-import { BoardView } from "./board.js"
+import { BoardView, blockers } from "./board.js"
+import { SolidView } from "./solid.js"
 
 const $ = (id) => document.getElementById(id)
 const PRACTICE = "demo.kicad_pcb", REPAIRED = "demo-fixed.kicad_pcb", POWER = "demo-power.kicad_pcb"
@@ -48,10 +49,11 @@ const problems = (data = state.data) => findings(data).filter((f) => f.severity 
 const label = (name) => state.data.scene.nets.find((n) => n.name === name)?.label ?? name
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`
 
-const view = new BoardView($("board"), {
-  onPick: (hit) => pick(hit),
-  onFinding: (i) => openFinding(i),
-})
+const touch = { onPick: (hit) => pick(hit), onFinding: (i) => openFinding(i) }
+const flat = new BoardView($("board"), touch)
+const solid = new SolidView($("space"), { ...touch, onLost: () => look("flat") })
+let view = flat // the one that is on the screen
+if (!solid.gl) $("look").hidden = true
 
 // ---------------------------------------------------------------- asking Python
 let asked = 0
@@ -112,6 +114,9 @@ function show(data, { newBoard = false } = {}) {
     state.drafts = {}
     state.added = []
     state.layer = findings()[0]?.layer ?? names.find((n) => data.routes.some((r) => r.layer === n)) ?? names[0]
+    // Many layers at once are hard to read, so a board with more than four starts with two.
+    solid.all = $("show-all").checked = names.length <= 4
+    $("all-layers").hidden = names.length < 3
     $("layer").replaceChildren(...names.map((n) => el("option", { value: n }, n)))
     state.mission = data.file === PRACTICE && !(local && state.stamp !== "0") ? 0 : null
     tab("problems")
@@ -123,7 +128,7 @@ function show(data, { newBoard = false } = {}) {
   $("practice").hidden = data.file === PRACTICE
   closeCard()
   draw()
-  if (newBoard) view.fit()
+  if (newBoard) view === solid ? solid.enter(+$("apart").value) : view.fit()
   verdict()
   renderProblems()
   renderRepair()
@@ -136,6 +141,7 @@ function show(data, { newBoard = false } = {}) {
 
 function draw() {
   view.draw(state.data, state.layer, below(state.layer))
+  $("depth").hidden = view !== solid
   const key = (name, on) => { $("key").querySelector(`.k-${name}`).parentElement.hidden = !on }
   key("gap", problems().length)
   key("power", state.data.scene.layers.some((l) => below(state.layer).includes(l.name) && l.power.length))
@@ -150,6 +156,26 @@ function below(layer) {
   const next = [layers[i + 1], layers[i - 1]].filter((l) => l && size(l))
   return next.length ? [next[0].name] : []
 }
+
+// ---------------------------------------------------------------- flat or 3D
+function look(name) {
+  const next = name === "solid" ? solid : flat
+  if (next === view) return
+  view.stop()
+  view = next
+  $("board").toggleAttribute("hidden", view === solid)
+  $("space").hidden = view === flat
+  for (const b of $("look").children) b.setAttribute("aria-pressed", b.dataset.look === name)
+  closeCard()
+  draw()
+  if (view === solid) solid.enter(+$("apart").value)
+  story(view === solid ? "Drag to turn the board, or use the right mouse button or two fingers to move it. How high the parts are is only sketched, because the board file does not say it." : undefined)
+}
+$("look").addEventListener("click", (e) => { if (e.target.dataset.look) look(e.target.dataset.look) })
+$("apart").value = 0.6
+$("apart").addEventListener("input", (e) => solid.pull(+e.target.value))
+$("show-parts").addEventListener("change", (e) => { solid.parts = e.target.checked; solid.ask() })
+$("show-all").addEventListener("change", (e) => { solid.all = e.target.checked; solid.ask() })
 
 function verdict() {
   const [ground, power, caps] = state.data.results
@@ -318,7 +344,7 @@ function renderRepair() {
     return
   }
   const target = findings()[state.open]?.rule_id === "GND-GAP" ? findings()[state.open] : null
-  const near = target ? view.blockers(target) : []
+  const near = target ? blockers(state.data.scene, target) : []
   box.replaceChildren(el("p", {}, "Try an idea here before you change the board in KiCad. Your file is not touched."))
   const widthFirst = findings()[state.open]?.rule_id.startsWith("PWR")
   if (widthFirst) repairWidths(box, rails)
@@ -555,7 +581,7 @@ function renderChecklist() {
 // ---------------------------------------------------------------- the guided start
 const MISSIONS = [
   { on: "send", title: "Send a signal", text: () => ["This practice board has two mistakes. Press ", el("b", {}, "Send a signal"), " and watch how the ", word("return current"), " gets home."] },
-  { on: "open", title: "Open the problem", text: () => ["It had to walk all the way around a slot. Tap the red ", el("b", {}, "1"), " on the board to read about it."] },
+  { on: "open", title: "Open the problem", text: () => ["It had to walk all the way around a slot. Tap the red ", el("b", {}, "1"), " on the board to read about it.", view === flat && solid.gl ? " Press 3D above the board to see the loop it makes." : ""] },
   { on: "repair-1", title: "Close the slot", text: () => ["The grey track /LED_EN cuts the ", word("ground copper"), " in two. Tap it on the board, or use ", el("b", {}, "Try a repair"), ", and take it off."] },
   { on: "repair-2", title: "Let copper between the pins", text: () => ["One left: a row of pins whose empty rings touch. In ", el("b", {}, "Try a repair"), ", make the clearance smaller until the problem is gone."] },
   { on: "repaired", title: "Check the real repair", text: () => ["Your ideas work. This board was really repaired that way. ", el("button", { type: "button", class: "strong", onclick: openRepaired }, "Open the repaired board")] },

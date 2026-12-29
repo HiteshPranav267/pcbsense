@@ -83,6 +83,7 @@ class Footprint:
     layer: str
     pads: tuple[Pad, ...] = ()
     fitted: bool = True  # False: marked "do not populate", so the place stays empty
+    body: tuple[Point, ...] = ()  # four corners around the part, as drawn on the Fab layer
 
 
 @dataclass(frozen=True)

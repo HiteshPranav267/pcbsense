@@ -14,6 +14,7 @@ from pcbsense.copper import Copper, track_line
 from pcbsense.geometry import lines_only, pad_shape, polygon_parts
 from pcbsense.model import Board, CheckResult
 from pcbsense.nets import display_name, is_ground, is_power
+from pcbsense.network import layer_depths
 
 ON_PATH_MM = 0.02
 
@@ -44,9 +45,11 @@ def board_scene(board: Board, config: Config) -> dict:
     def fills(layer: str, test) -> list[list[float]]:
         return _area(copper.fills(layer, lambda net: test(net, config.nets)).simplify(0.01))
 
+    depth = layer_depths(board)
     layers = [
         {
             "name": layer,
+            "depth": round(depth[layer], 4),
             "ground": fills(layer, is_ground),
             "power": fills(layer, is_power),
             "tracks": [
@@ -69,6 +72,13 @@ def board_scene(board: Board, config: Config) -> dict:
         "bounds": None if outline.is_empty else [round(v, 3) for v in outline.bounds],
         "outline": _area(outline.simplify(0.01)),
         "layers": layers,
+        "holes": _holes(board, number),
+        "parts": [
+            {"ref": part.ref, "back": part.layer == "B.Cu", "ring": _numbers(part.body)}
+            for part in board.footprints
+            # One pad or none: a mounting hole, a test point or a logo, not a part with a body.
+            if part.fitted and part.body and len(part.pads) > 1
+        ],
         "nets": [
             {
                 "name": net,
@@ -79,6 +89,18 @@ def board_scene(board: Board, config: Config) -> dict:
             for net in nets
         ],
     }
+
+
+def _holes(board: Board, number: dict[str, int]) -> list[list[float]]:
+    """Plated holes for the 3D view: net, x, y, drill, first and last copper layer."""
+    order = {layer: i for i, layer in enumerate(board.copper_layers)}
+    holes = [(v.net, v.at, v.drill, v.layers) for v in board.vias]
+    # A slot has two sizes and the model keeps the longer one, so do not let it outgrow the pad.
+    holes += [(p.net, p.at, min(p.drill, *p.size), p.layers) for p in board.pads if p.drill > 0]
+    return [
+        [number[net], *_numbers([at]), round(drill, 3), order[layers[0]], order[layers[-1]]]
+        for net, at, drill, layers in holes if len(layers) > 1 and drill > 0
+    ]
 
 
 def signal_routes(board: Board, results: list[CheckResult]) -> list[dict]:

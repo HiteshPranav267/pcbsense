@@ -3,6 +3,8 @@
 import http.client
 import json
 import os
+import shutil
+import subprocess
 import threading
 import tomllib
 from pathlib import Path
@@ -10,7 +12,7 @@ from pathlib import Path
 import pytest
 from shapely.geometry import LineString
 
-from pcbsense.app.scene import signal_routes
+from pcbsense.app.scene import board_scene, signal_routes
 from pcbsense.app.server import PAGES, make_server
 from pcbsense.app.session import Session, call, to_toml
 from pcbsense.app.whatif import WhatIf, apply
@@ -38,6 +40,48 @@ def session(board_path):
 
 def titles(answer) -> list[str]:
     return [f["title"] for r in answer["results"] for f in r["findings"]]
+
+
+# ---- data for the 3D view
+
+def test_depths_of_the_copper_layers(board_path):
+    scene = board_scene(load_board(board_path("solid_stack")), Config())
+    # Mask 0.01. Then 0.035 + 0.1, 0.035 + 1.2 and 0.035 + 0.1 mm more for each next layer.
+    assert [layer["depth"] for layer in scene["layers"]] == [0.01, 0.145, 1.38, 1.515]
+    # Without a stackup, the two layers are as far apart as the board is thick.
+    plain = board_scene(load_board(board_path("solid_plane")), Config())
+    assert [layer["depth"] for layer in plain["layers"]] == [0, 1.6]
+
+
+def test_holes_know_their_layers(board_path):
+    scene = board_scene(load_board(board_path("solid_stack")), Config())
+    usb = [net["name"] for net in scene["nets"]].index("/USB_D+")
+    assert [usb, 50, 20, 0.4, 0, 3] in scene["holes"]  # the via
+    assert [hole[1:] for hole in scene["holes"]] == [
+        [50, 20, 0.4, 0, 3], [5, 5, 1, 0, 3], [5, 7.54, 1, 0, 3]
+    ]
+
+
+def test_part_bodies(board_path):
+    scene = board_scene(load_board(board_path("solid_stack")), Config())
+    parts = {part["ref"]: part for part in scene["parts"]}
+    assert sorted(parts) == ["J1", "U1", "U2"]  # U3 is not fitted
+    # U1: 4 x 2 mm on the Fab layer, turned by 90 degrees around (20, 10): now 2 x 4 mm.
+    ring = parts["U1"]["ring"]
+    assert (min(ring[::2]), max(ring[::2]), min(ring[1::2]), max(ring[1::2])) == (19, 21, 8, 12)
+    # U2 has no drawing, so the pads count: from 40 - 2 - 0.5 to 40 + 2 + 0.5.
+    ring = parts["U2"]["ring"]
+    assert (min(ring[::2]), max(ring[::2]), min(ring[1::2]), max(ring[1::2])) == (
+        37.5, 42.5, 9.5, 10.5
+    )
+    assert [parts[ref]["back"] for ref in ("U1", "U2")] == [False, True]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
+def test_the_camera():
+    test = ROOT / "tests" / "camera.test.mjs"
+    done = subprocess.run(["node", "--test", str(test)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout
 
 
 # ---- trying a repair

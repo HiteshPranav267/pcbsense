@@ -25,7 +25,16 @@
    <div id="canvas">
     <svg id="board" tabindex="0" role="application"
       aria-label="Drawing of the board. Arrow keys move it, plus and minus zoom, 0 shows all."></svg>
-    <div id="where"><strong id="file-name"></strong><label id="layer-pick">Layer <select id="layer"></select></label></div>
+    <div id="space" tabindex="0" role="application" hidden
+      aria-label="The board in 3D. Arrow keys turn it, plus and minus zoom, 0 shows all."><canvas></canvas><svg></svg></div>
+    <div id="where"><strong id="file-name"></strong><label id="layer-pick">Layer <select id="layer"></select></label>
+      <div id="look" role="group" aria-label="View"><button type="button" data-look="flat" aria-pressed="true">Flat</button><button type="button" data-look="solid" aria-pressed="false">3D</button></div>
+    </div>
+    <div id="depth" hidden>
+      <label for="apart">Pull the layers apart <input type="range" id="apart" min="0" max="1" step="0.01"></label>
+      <label><input type="checkbox" id="show-parts" checked> Parts</label>
+      <label id="all-layers"><input type="checkbox" id="show-all" checked> All layers</label>
+    </div>
     <div id="zoom">
       <button type="button" data-zoom="1.5" aria-label="Zoom in">+</button>
       <button type="button" data-zoom="0.667" aria-label="Zoom out">−</button>
